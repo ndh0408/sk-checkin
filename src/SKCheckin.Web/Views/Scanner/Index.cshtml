@@ -1,0 +1,223 @@
+@{
+    Layout = "_ScannerLayout";
+    ViewData["Title"] = "Scanner";
+    var events = ViewBag.Events as IEnumerable<SKCheckin.Application.Features.Events.DTOs.EventSummaryDto>;
+}
+
+<div class="flex flex-col h-full">
+    <!-- Controls -->
+    <div class="p-4 space-y-3 bg-slate-800">
+        <div class="flex gap-3">
+            <select id="eventSelect" class="flex-1 px-3 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-sm text-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                <option value="">Select Event</option>
+                @if (events != null)
+                {
+                    @foreach (var ev in events)
+                    {
+                        <option value="@ev.Id">@ev.EventName</option>
+                    }
+                }
+            </select>
+            <input id="gateInput" placeholder="Gate" class="w-24 px-3 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-sm text-white focus:ring-2 focus:ring-indigo-500 outline-none" />
+        </div>
+        <div class="flex gap-2">
+            <button id="btnStart" class="flex-1 px-4 py-2.5 bg-green-600 text-white rounded-lg hover:bg-green-700 transition text-sm font-semibold">Start Scanning</button>
+            <button id="btnStop" class="px-4 py-2.5 bg-red-600 text-white rounded-lg hover:bg-red-700 transition text-sm font-semibold hidden">Stop</button>
+            <button id="btnSound" class="px-3 py-2.5 bg-slate-700 text-white rounded-lg hover:bg-slate-600 transition" title="Toggle sound">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- Camera -->
+    <div id="qr-reader" class="flex-1 bg-black relative"></div>
+
+    <!-- Result Overlay -->
+    <div id="resultOverlay" class="fixed inset-0 z-50 flex items-center justify-center hidden">
+        <div id="resultBg" class="absolute inset-0 transition-colors duration-300"></div>
+        <div class="relative z-10 bg-white/95 backdrop-blur rounded-2xl shadow-2xl max-w-sm w-full mx-4 p-6">
+            <div id="resultIcon" class="w-16 h-16 rounded-full mx-auto mb-4 flex items-center justify-center"></div>
+            <h2 id="resultName" class="text-2xl sm:text-4xl font-bold text-slate-800 text-center mb-2"></h2>
+            <p id="resultMessage" class="text-center font-medium mb-4"></p>
+            <div id="resultInfo" class="grid grid-cols-2 gap-2 text-sm mb-6"></div>
+            <div class="flex gap-3">
+                <button id="btnDismiss" class="flex-1 px-4 py-2.5 bg-slate-200 text-slate-700 rounded-lg hover:bg-slate-300 transition font-medium">Dismiss</button>
+                <button id="btnContinue" class="flex-1 px-4 py-2.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition font-medium">Continue</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Recent Scans -->
+    <div class="bg-slate-800 border-t border-slate-700">
+        <div class="px-4 py-2 flex items-center justify-between">
+            <span class="text-xs text-slate-400 font-medium uppercase">Recent Scans</span>
+            <button id="btnClearHistory" class="text-xs text-slate-500 hover:text-slate-300">Clear</button>
+        </div>
+        <div id="recentScans" class="px-4 pb-3 space-y-1 max-h-40 overflow-y-auto"></div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        let scanner = null;
+        let soundEnabled = true;
+        let scanning = false;
+        let autoDismissTimeout = null;
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+        function beep(freq, duration, type = 'sine') {
+            if (!soundEnabled) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.value = freq;
+            gain.gain.value = 0.3;
+            osc.connect(gain).connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration / 1000);
+        }
+
+        function successBeep() { beep(880, 150); setTimeout(() => beep(1100, 200), 160); }
+        function errorBeep() { beep(300, 400, 'square'); }
+
+        document.getElementById('btnSound').addEventListener('click', function() {
+            soundEnabled = !soundEnabled;
+            this.classList.toggle('bg-slate-600', soundEnabled);
+            this.classList.toggle('bg-red-700', !soundEnabled);
+        });
+
+        document.getElementById('btnStart').addEventListener('click', startScanning);
+        document.getElementById('btnStop').addEventListener('click', stopScanning);
+        document.getElementById('btnDismiss').addEventListener('click', dismissResult);
+        document.getElementById('btnContinue').addEventListener('click', dismissResult);
+        document.getElementById('btnClearHistory').addEventListener('click', () => {
+            localStorage.removeItem('recentScans');
+            renderRecentScans();
+        });
+
+        async function startScanning() {
+            const eventId = document.getElementById('eventSelect').value;
+            if (!eventId) { alert('Select an event first'); return; }
+
+            document.getElementById('btnStart').classList.add('hidden');
+            document.getElementById('btnStop').classList.remove('hidden');
+            scanning = true;
+
+            scanner = new Html5Qrcode("qr-reader");
+            try {
+                await scanner.start(
+                    { facingMode: "environment" },
+                    { fps: 10, qrbox: { width: 250, height: 250 }, aspectRatio: 1.0 },
+                    onScanSuccess,
+                    () => {}
+                );
+            } catch (e) {
+                alert('Camera error: ' + e);
+                stopScanning();
+            }
+        }
+
+        function stopScanning() {
+            scanning = false;
+            document.getElementById('btnStart').classList.remove('hidden');
+            document.getElementById('btnStop').classList.add('hidden');
+            if (scanner) scanner.stop().catch(() => {});
+        }
+
+        let lastScannedCode = '';
+        let lastScanTime = 0;
+
+        async function onScanSuccess(decodedText) {
+            // Debounce
+            if (decodedText === lastScannedCode && Date.now() - lastScanTime < 3000) return;
+            lastScannedCode = decodedText;
+            lastScanTime = Date.now();
+
+            const eventId = document.getElementById('eventSelect').value;
+            const gate = document.getElementById('gateInput').value;
+
+            try {
+                const res = await fetch('/api/checkin/scan', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ qrData: decodedText, eventId, gateId: null, deviceId: 'web-scanner' })
+                });
+                const json = await res.json();
+                const data = json.data || json;
+                showResult(data);
+                addRecentScan(data);
+
+                if (data.color === 'green') successBeep();
+                else errorBeep();
+
+                try { navigator.vibrate?.(data.color === 'green' ? 200 : [100, 50, 100]); } catch(e) {}
+
+            } catch (e) {
+                showResult({ success: false, message: 'Network error', color: 'red', guest: null, status: 'Error' });
+                errorBeep();
+            }
+        }
+
+        function showResult(data) {
+            clearTimeout(autoDismissTimeout);
+            const overlay = document.getElementById('resultOverlay');
+            const bg = document.getElementById('resultBg');
+            const icon = document.getElementById('resultIcon');
+            const colors = { green: 'bg-green-500/80', yellow: 'bg-amber-500/80', red: 'bg-red-500/80' };
+            const iconColors = { green: 'bg-green-100 text-green-600', yellow: 'bg-amber-100 text-amber-600', red: 'bg-red-100 text-red-600' };
+
+            bg.className = `absolute inset-0 transition-colors duration-300 ${colors[data.color] || colors.red}`;
+            icon.className = `w-16 h-16 rounded-full mx-auto mb-4 flex items-center justify-center ${iconColors[data.color] || iconColors.red}`;
+            icon.innerHTML = data.color === 'green'
+                ? '<svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>'
+                : '<svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z"/></svg>';
+
+            document.getElementById('resultName').textContent = data.guest?.fullName || 'Unknown';
+            const msgEl = document.getElementById('resultMessage');
+            msgEl.textContent = data.message;
+            msgEl.className = `text-center font-medium mb-4 ${data.color === 'green' ? 'text-green-700' : data.color === 'yellow' ? 'text-amber-700' : 'text-red-700'}`;
+
+            const info = document.getElementById('resultInfo');
+            if (data.guest) {
+                function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+                const g = data.guest;
+                const fields = [
+                    ['Company', g.company], ['Group', g.guestGroup], ['Table', g.tableNumber],
+                    ['Seat', g.seatNumber], ['Zone', g.zone], ['Slots', g.slotCount]
+                ];
+                info.innerHTML = fields.map(([label, val]) =>
+                    `<div class="bg-slate-50 rounded p-2"><span class="text-slate-500 text-xs block">${label}</span><span class="font-medium text-slate-800">${esc(String(val || '-'))}</span></div>`
+                ).join('');
+            } else {
+                info.innerHTML = '';
+            }
+
+            overlay.classList.remove('hidden');
+            autoDismissTimeout = setTimeout(dismissResult, 3000);
+        }
+
+        function dismissResult() {
+            clearTimeout(autoDismissTimeout);
+            document.getElementById('resultOverlay').classList.add('hidden');
+        }
+
+        function addRecentScan(data) {
+            const scans = JSON.parse(localStorage.getItem('recentScans') || '[]');
+            scans.unshift({ name: data.guest?.fullName || 'Unknown', color: data.color, time: new Date().toLocaleTimeString(), message: data.message });
+            if (scans.length > 10) scans.pop();
+            localStorage.setItem('recentScans', JSON.stringify(scans));
+            renderRecentScans();
+        }
+
+        function renderRecentScans() {
+            const scans = JSON.parse(localStorage.getItem('recentScans') || '[]');
+            const container = document.getElementById('recentScans');
+            container.innerHTML = scans.map(s => {
+                const dot = s.color === 'green' ? 'bg-green-500' : s.color === 'yellow' ? 'bg-amber-500' : 'bg-red-500';
+                return `<div class="flex items-center gap-2 text-sm"><div class="w-2 h-2 rounded-full ${dot}"></div><span class="text-white flex-1 truncate">${s.name}</span><span class="text-slate-400 text-xs">${s.time}</span></div>`;
+            }).join('');
+        }
+
+        renderRecentScans();
+    </script>
+}

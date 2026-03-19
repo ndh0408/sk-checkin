@@ -1,0 +1,11 @@
+using SKCheckin.Application.Common;
+using SKCheckin.Application.Features.Checkins.DTOs;
+
+namespace SKCheckin.Application.Features.Checkins;
+
+public interface ICheckinService
+{
+    Task<Result<CheckinResponse>> ProcessCheckinAsync(CheckinRequest request, string? ipAddress = null);
+    Task<Result<List<RecentCheckinDto>>> GetRecentAsync(Guid eventId, int count = 20);
+    Task<Result<CheckinStatsDto>> GetStatsAsync(Guid eventId);
+}

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Scanner - SK Check-in</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
+    <style>
+        html, body { overscroll-behavior: none; }
+    </style>
+</head>
+<body class="h-full bg-slate-900 text-white">
+    <header class="bg-indigo-700 px-4 py-3 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+            <svg class="w-6 h-6 text-indigo-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            <span class="font-bold">SK Scanner</span>
+        </div>
+        <a asp-controller="Dashboard" asp-action="Index" class="text-sm text-indigo-200 hover:text-white">Back to Dashboard</a>
+    </header>
+    <main class="flex-1 overflow-y-auto" style="height: calc(100vh - 52px);">
+        @RenderBody()
+    </main>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

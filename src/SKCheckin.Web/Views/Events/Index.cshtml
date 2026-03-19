@@ -1,0 +1,121 @@
+@model IEnumerable<SKCheckin.Application.Features.Events.DTOs.EventSummaryDto>
+@{
+    ViewData["Title"] = "Events";
+    var search = ViewBag.Search as string;
+    var status = ViewBag.Status as EventStatus?;
+    var page = (int)(ViewBag.Page ?? 1);
+    var totalPages = (int)(ViewBag.TotalPages ?? 1);
+}
+
+<div class="space-y-4">
+    <!-- Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <h2 class="text-xl font-bold text-slate-800">Events</h2>
+        <a asp-action="Create" class="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition text-sm font-medium">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+            Create Event
+        </a>
+    </div>
+
+    <!-- Filters -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+        <form method="get" class="flex flex-col sm:flex-row gap-3">
+            <input type="text" name="search" value="@search" placeholder="Search events..."
+                   class="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+            <select name="status" class="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                <option value="">All Statuses</option>
+                @foreach (EventStatus s in Enum.GetValues<EventStatus>())
+                {
+                    <option value="@s" selected="@(status == s)">@s</option>
+                }
+            </select>
+            <button type="submit" class="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition text-sm font-medium">Filter</button>
+        </form>
+    </div>
+
+    <!-- Table -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead class="bg-slate-50 text-slate-500 text-xs uppercase">
+                    <tr>
+                        <th class="px-4 py-3 text-left font-medium">Code</th>
+                        <th class="px-4 py-3 text-left font-medium">Name</th>
+                        <th class="px-4 py-3 text-left font-medium">Date</th>
+                        <th class="px-4 py-3 text-left font-medium">Venue</th>
+                        <th class="px-4 py-3 text-left font-medium">Status</th>
+                        <th class="px-4 py-3 text-center font-medium">Guests</th>
+                        <th class="px-4 py-3 text-center font-medium">Checked In</th>
+                        <th class="px-4 py-3 text-right font-medium">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @if (Model != null && Model.Any())
+                    {
+                        @foreach (var ev in Model)
+                        {
+                            var badgeClass = ev.Status switch {
+                                EventStatus.Active => "bg-green-100 text-green-700",
+                                EventStatus.Draft => "bg-slate-100 text-slate-600",
+                                EventStatus.Completed => "bg-blue-100 text-blue-700",
+                                EventStatus.Cancelled => "bg-red-100 text-red-600",
+                                _ => "bg-slate-100 text-slate-600"
+                            };
+                            <tr class="hover:bg-slate-50">
+                                <td class="px-4 py-3 font-mono text-xs text-slate-500">@ev.EventCode</td>
+                                <td class="px-4 py-3 font-medium text-slate-800">
+                                    <a asp-action="Details" asp-route-id="@ev.Id" class="hover:text-indigo-600">@ev.EventName</a>
+                                </td>
+                                <td class="px-4 py-3 text-slate-600">@ev.EventDate.ToString("MMM dd, yyyy")</td>
+                                <td class="px-4 py-3 text-slate-600">@ev.Venue</td>
+                                <td class="px-4 py-3">
+                                    <span class="px-2 py-1 rounded-full text-xs font-medium @badgeClass">@ev.Status</span>
+                                </td>
+                                <td class="px-4 py-3 text-center text-slate-600">@ev.TotalGuests</td>
+                                <td class="px-4 py-3 text-center text-slate-600">@ev.CheckedInCount</td>
+                                <td class="px-4 py-3 text-right">
+                                    <div class="flex items-center justify-end gap-1">
+                                        <a asp-action="Edit" asp-route-id="@ev.Id" class="p-1.5 rounded hover:bg-slate-100 text-slate-500 hover:text-indigo-600" title="Edit">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                                        </a>
+                                        <form asp-action="Clone" asp-route-id="@ev.Id" method="post" class="inline">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="p-1.5 rounded hover:bg-slate-100 text-slate-500 hover:text-blue-600" title="Clone">
+                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                                            </button>
+                                        </form>
+                                        <form asp-action="Delete" asp-route-id="@ev.Id" method="post" class="inline" onsubmit="return confirm('Delete this event?')">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="p-1.5 rounded hover:bg-slate-100 text-slate-500 hover:text-red-600" title="Delete">
+                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr><td colspan="8" class="px-4 py-12 text-center text-slate-400">No events found.</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @if (totalPages > 1)
+        {
+            <div class="px-4 py-3 border-t border-slate-100 flex items-center justify-between">
+                <span class="text-sm text-slate-500">Page @(page) of @totalPages</span>
+                <div class="flex gap-1">
+                    @for (int i = 1; i <= totalPages; i++)
+                    {
+                        var activeClass = i == page ? "bg-indigo-600 text-white" : "bg-white text-slate-600 hover:bg-slate-50";
+                        <a asp-action="Index" asp-route-page="@i" asp-route-search="@search" asp-route-status="@status"
+                           class="px-3 py-1 text-sm rounded border border-slate-200 @activeClass">@i</a>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+</div>

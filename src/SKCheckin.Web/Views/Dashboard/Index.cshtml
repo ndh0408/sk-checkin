@@ -1,0 +1,257 @@
+@model SKCheckin.Application.Features.Dashboard.DTOs.DashboardDto?
+@{
+    ViewData["Title"] = "Dashboard";
+    var events = ViewBag.Events as IEnumerable<SKCheckin.Application.Features.Events.DTOs.EventSummaryDto>;
+}
+
+<div class="space-y-6">
+    <!-- Event Selector -->
+    <div class="flex flex-col sm:flex-row sm:items-center gap-4">
+        <div class="flex-1">
+            <label class="block text-sm font-medium text-slate-700 mb-1">Select Event</label>
+            <select id="eventSelector" onchange="if(this.value) window.location.href='/Dashboard?eventId='+this.value"
+                    class="w-full sm:w-80 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none bg-white">
+                <option value="">-- Select an event --</option>
+                @if (events != null)
+                {
+                    @foreach (var ev in events)
+                    {
+                        <option value="@ev.Id" selected="@(Model?.EventSummary?.Id == ev.Id)">@ev.EventName (@ev.EventDate.ToString("MMM dd, yyyy"))</option>
+                    }
+                }
+            </select>
+        </div>
+    </div>
+
+    @if (Model == null)
+    {
+        <div class="flex items-center justify-center min-h-[40vh]">
+            <div class="text-center">
+                <svg class="w-16 h-16 text-slate-300 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+                <p class="text-slate-500 text-lg">Select an event to view dashboard</p>
+            </div>
+        </div>
+    }
+    else
+    {
+        var stats = Model.Stats;
+        var pct = stats.TotalGuests > 0 ? (int)Math.Round((double)stats.CheckedInGuests / stats.TotalGuests * 100) : 0;
+
+        <!-- Stats Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-sm text-slate-500">Total Guests</p>
+                        <p class="text-3xl font-bold text-blue-600 mt-1">@stats.TotalGuests</p>
+                    </div>
+                    <div class="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
+                        <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                    </div>
+                </div>
+                <p class="text-xs text-slate-400 mt-2">@stats.TotalSlots total slots</p>
+            </div>
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-sm text-slate-500">Checked In</p>
+                        <p class="text-3xl font-bold text-green-600 mt-1">@stats.CheckedInGuests</p>
+                    </div>
+                    <div class="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
+                        <svg class="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    </div>
+                </div>
+                <p class="text-xs text-slate-400 mt-2">@stats.CheckedInSlots slots checked in</p>
+            </div>
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-sm text-slate-500">Not Checked In</p>
+                        <p class="text-3xl font-bold text-amber-600 mt-1">@stats.NotCheckedIn</p>
+                    </div>
+                    <div class="w-12 h-12 bg-amber-100 rounded-lg flex items-center justify-center">
+                        <svg class="w-6 h-6 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    </div>
+                </div>
+                <p class="text-xs text-slate-400 mt-2">Awaiting arrival</p>
+            </div>
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-sm text-slate-500">Completion</p>
+                        <p class="text-3xl font-bold text-purple-600 mt-1">@pct%</p>
+                    </div>
+                    <div class="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
+                        <svg class="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z"/></svg>
+                    </div>
+                </div>
+                <div class="mt-2 w-full bg-slate-100 rounded-full h-1.5">
+                    <div class="bg-purple-600 h-1.5 rounded-full" style="width: @(pct)%"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Charts -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+                <h3 class="text-sm font-semibold text-slate-700 mb-4">Check-ins Over Time</h3>
+                <canvas id="timelineChart" height="200"></canvas>
+            </div>
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+                <h3 class="text-sm font-semibold text-slate-700 mb-4">Check-ins by Gate</h3>
+                <canvas id="gateChart" height="200"></canvas>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+                <h3 class="text-sm font-semibold text-slate-700 mb-4">By Guest Group</h3>
+                <canvas id="groupChart" height="200"></canvas>
+            </div>
+
+            <!-- VIP Arrivals -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 lg:col-span-2">
+                <h3 class="text-sm font-semibold text-slate-700 mb-4">VIP Arrivals</h3>
+                @if (Model.VipCheckins.Any())
+                {
+                    <div class="space-y-2 max-h-64 overflow-y-auto">
+                        @foreach (var v in Model.VipCheckins)
+                        {
+                            <div class="flex items-center gap-3 p-2 rounded-lg bg-amber-50 border border-amber-100">
+                                <div class="w-8 h-8 rounded-full bg-amber-200 text-amber-700 flex items-center justify-center text-xs font-bold">VIP</div>
+                                <div class="flex-1 min-w-0">
+                                    <p class="text-sm font-medium text-slate-800 truncate">@v.FullName</p>
+                                    <p class="text-xs text-slate-500">@v.Company &middot; @v.GuestGroup</p>
+                                </div>
+                                <span class="text-xs text-slate-400">@v.CheckinTime.ToString("HH:mm")</span>
+                            </div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <p class="text-sm text-slate-400">No VIP check-ins yet.</p>
+                }
+            </div>
+        </div>
+
+        <!-- Recent Check-ins -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200">
+            <div class="px-5 py-4 border-b border-slate-100">
+                <h3 class="text-sm font-semibold text-slate-700">Recent Check-ins</h3>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                    <thead class="bg-slate-50 text-slate-500 text-xs uppercase">
+                        <tr>
+                            <th class="px-4 py-3 text-left font-medium">Guest</th>
+                            <th class="px-4 py-3 text-left font-medium">Company</th>
+                            <th class="px-4 py-3 text-left font-medium">Group</th>
+                            <th class="px-4 py-3 text-left font-medium">Gate</th>
+                            <th class="px-4 py-3 text-left font-medium">Time</th>
+                        </tr>
+                    </thead>
+                    <tbody id="recentCheckinsBody" class="divide-y divide-slate-100">
+                        @foreach (var c in Model.RecentCheckins)
+                        {
+                            <tr class="hover:bg-slate-50">
+                                <td class="px-4 py-3 font-medium text-slate-800">
+                                    @c.FullName
+                                    @if (c.IsVip) { <span class="ml-1 px-1.5 py-0.5 text-[10px] font-semibold bg-amber-100 text-amber-700 rounded">VIP</span> }
+                                </td>
+                                <td class="px-4 py-3 text-slate-600">@c.Company</td>
+                                <td class="px-4 py-3 text-slate-600">@c.GuestGroup</td>
+                                <td class="px-4 py-3 text-slate-600">@c.Gate</td>
+                                <td class="px-4 py-3 text-slate-500">@c.CheckinTime.ToString("HH:mm:ss")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</div>
+
+@if (Model != null)
+{
+    @section Scripts {
+        <script>
+            // Timeline Chart
+            const timelineData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Stats.CheckinsByMinute));
+            new Chart(document.getElementById('timelineChart'), {
+                type: 'line',
+                data: {
+                    labels: timelineData.map(p => new Date(p.time).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})),
+                    datasets: [{
+                        label: 'Check-ins',
+                        data: timelineData.map(p => p.count),
+                        borderColor: '#4f46e5',
+                        backgroundColor: 'rgba(79,70,229,0.1)',
+                        fill: true,
+                        tension: 0.3,
+                        pointRadius: 2
+                    }]
+                },
+                options: { responsive: true, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+            });
+
+            // Gate Chart
+            const gateData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Stats.ByGate));
+            const gateLabels = Object.keys(gateData);
+            const gateValues = Object.values(gateData);
+            new Chart(document.getElementById('gateChart'), {
+                type: 'bar',
+                data: {
+                    labels: gateLabels.length ? gateLabels : ['No data'],
+                    datasets: [{
+                        label: 'Check-ins',
+                        data: gateValues.length ? gateValues : [0],
+                        backgroundColor: ['#6366f1','#8b5cf6','#a78bfa','#c4b5fd','#ddd6fe']
+                    }]
+                },
+                options: { responsive: true, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+            });
+
+            // Group Doughnut
+            const groupData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Stats.ByGroup));
+            const groupLabels = Object.keys(groupData);
+            const groupValues = Object.values(groupData);
+            new Chart(document.getElementById('groupChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: groupLabels.length ? groupLabels : ['No data'],
+                    datasets: [{
+                        data: groupValues.length ? groupValues : [1],
+                        backgroundColor: ['#6366f1','#10b981','#f59e0b','#ef4444','#8b5cf6','#06b6d4','#f97316','#ec4899']
+                    }]
+                },
+                options: { responsive: true, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, padding: 8, font: { size: 11 } } } } }
+            });
+
+            // SignalR for live updates
+            const eventId = '@Model.EventSummary.Id';
+            const connection = new signalR.HubConnectionBuilder()
+                .withUrl('/hubs/dashboard')
+                .withAutomaticReconnect()
+                .build();
+
+            connection.on('CheckinUpdate', (checkin) => {
+                const tbody = document.getElementById('recentCheckinsBody');
+                const esc = (s) => { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; };
+                const vipBadge = checkin.isVip ? '<span class="ml-1 px-1.5 py-0.5 text-[10px] font-semibold bg-amber-100 text-amber-700 rounded">VIP</span>' : '';
+                const row = `<tr class="hover:bg-slate-50 bg-green-50 transition-colors">
+                    <td class="px-4 py-3 font-medium text-slate-800">${esc(checkin.fullName || '')}${vipBadge}</td>
+                    <td class="px-4 py-3 text-slate-600">${esc(checkin.company || '')}</td>
+                    <td class="px-4 py-3 text-slate-600">${esc(checkin.guestGroup || '')}</td>
+                    <td class="px-4 py-3 text-slate-600">${esc(checkin.gate || '')}</td>
+                    <td class="px-4 py-3 text-slate-500">${new Date(checkin.checkinTime).toLocaleTimeString()}</td>
+                </tr>`;
+                tbody.insertAdjacentHTML('afterbegin', row);
+                if (tbody.children.length > 20) tbody.lastElementChild.remove();
+                setTimeout(() => tbody.firstElementChild?.classList.remove('bg-green-50'), 2000);
+            });
+
+            connection.start().then(() => connection.invoke('JoinDashboard', eventId)).catch(console.error);
+        </script>
+    }
+}

@@ -1,0 +1,117 @@
+@{
+    ViewData["Title"] = "Reports";
+    var events = ViewBag.Events as IEnumerable<SKCheckin.Application.Features.Events.DTOs.EventSummaryDto>;
+    var stats = ViewBag.Stats as SKCheckin.Application.Features.Checkins.DTOs.CheckinStatsDto;
+    var checkins = ViewBag.Checkins as IEnumerable<SKCheckin.Application.Features.Checkins.DTOs.RecentCheckinDto>;
+    var selectedEventId = ViewBag.SelectedEventId as Guid?;
+}
+
+<div class="space-y-6">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <h2 class="text-xl font-bold text-slate-800">Reports</h2>
+    </div>
+
+    <!-- Event Selector -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+        <form method="get" class="flex flex-col sm:flex-row gap-3">
+            <select name="eventId" class="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                <option value="">-- Select Event --</option>
+                @if (events != null)
+                {
+                    @foreach (var ev in events)
+                    {
+                        <option value="@ev.Id" selected="@(selectedEventId == ev.Id)">@ev.EventName (@ev.EventDate.ToString("MMM dd, yyyy"))</option>
+                    }
+                }
+            </select>
+            <button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition text-sm font-medium">View Report</button>
+        </form>
+    </div>
+
+    @if (stats != null)
+    {
+        <!-- Summary Stats -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+                <p class="text-sm text-slate-500">Total Guests</p>
+                <p class="text-2xl font-bold text-blue-600 mt-1">@stats.TotalGuests</p>
+            </div>
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+                <p class="text-sm text-slate-500">Checked In</p>
+                <p class="text-2xl font-bold text-green-600 mt-1">@stats.CheckedInGuests</p>
+            </div>
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+                <p class="text-sm text-slate-500">Not Checked In</p>
+                <p class="text-2xl font-bold text-amber-600 mt-1">@stats.NotCheckedIn</p>
+            </div>
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+                <p class="text-sm text-slate-500">Rate</p>
+                <p class="text-2xl font-bold text-purple-600 mt-1">@(stats.TotalGuests > 0 ? (int)Math.Round((double)stats.CheckedInGuests / stats.TotalGuests * 100) : 0)%</p>
+            </div>
+        </div>
+
+        <!-- By Group -->
+        @if (stats.ByGroup.Any())
+        {
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+                <h3 class="text-sm font-semibold text-slate-700 mb-3">By Group</h3>
+                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                    @foreach (var g in stats.ByGroup)
+                    {
+                        <div class="bg-slate-50 rounded-lg p-3">
+                            <p class="text-xs text-slate-500">@g.Key</p>
+                            <p class="text-lg font-bold text-slate-800">@g.Value</p>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+
+        <!-- Check-in History -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h3 class="text-sm font-semibold text-slate-700">Check-in History</h3>
+                <a href="/api/reports/export?eventId=@selectedEventId" class="text-sm text-indigo-600 hover:text-indigo-700 font-medium">Export CSV</a>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                    <thead class="bg-slate-50 text-slate-500 text-xs uppercase">
+                        <tr>
+                            <th class="px-4 py-3 text-left font-medium">Guest</th>
+                            <th class="px-4 py-3 text-left font-medium">Company</th>
+                            <th class="px-4 py-3 text-left font-medium">Group</th>
+                            <th class="px-4 py-3 text-left font-medium">Gate</th>
+                            <th class="px-4 py-3 text-left font-medium">Time</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @if (checkins != null)
+                        {
+                            @foreach (var c in checkins)
+                            {
+                                <tr class="hover:bg-slate-50">
+                                    <td class="px-4 py-3 font-medium text-slate-800">
+                                        @c.FullName
+                                        @if (c.IsVip) { <span class="ml-1 px-1.5 py-0.5 text-[10px] font-semibold bg-amber-100 text-amber-700 rounded">VIP</span> }
+                                    </td>
+                                    <td class="px-4 py-3 text-slate-600">@c.Company</td>
+                                    <td class="px-4 py-3 text-slate-600">@c.GuestGroup</td>
+                                    <td class="px-4 py-3 text-slate-600">@c.Gate</td>
+                                    <td class="px-4 py-3 text-slate-500">@c.CheckinTime.ToString("MMM dd HH:mm:ss")</td>
+                                </tr>
+                            }
+                        }
+                        else
+                        {
+                            <tr><td colspan="5" class="px-4 py-12 text-center text-slate-400">No check-in history.</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+    else if (selectedEventId == null)
+    {
+        <div class="text-center py-16 text-slate-400">Select an event to view reports.</div>
+    }
+</div>

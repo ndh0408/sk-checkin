@@ -1,0 +1,77 @@
+@model SKCheckin.Application.Features.Events.DTOs.EventDto
+@{
+    ViewData["Title"] = "Edit Event";
+}
+
+<div class="max-w-2xl mx-auto">
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+        <h2 class="text-xl font-bold text-slate-800 mb-6">Edit Event</h2>
+
+        <div asp-validation-summary="ModelOnly" class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm"></div>
+
+        <form method="post" asp-action="Edit" asp-route-id="@Model.Id">
+            @Html.AntiForgeryToken()
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div class="sm:col-span-2">
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Event Code</label>
+                    <input value="@Model.EventCode" disabled class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-slate-50 text-slate-500" />
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Event Name *</label>
+                    <input name="EventName" value="@Model.EventName" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Description</label>
+                    <textarea name="Description" rows="3" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none">@Model.Description</textarea>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Event Date *</label>
+                    <input name="EventDate" type="datetime-local" value="@Model.EventDate.ToString("yyyy-MM-ddTHH:mm")" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">End Date</label>
+                    <input name="EventEndDate" type="datetime-local" value="@(Model.EventEndDate?.ToString("yyyy-MM-ddTHH:mm"))" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Venue</label>
+                    <input name="Venue" value="@Model.Venue" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Venue Address</label>
+                    <input name="VenueAddress" value="@Model.VenueAddress" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Status</label>
+                    <select name="Status" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                        @foreach (EventStatus s in Enum.GetValues<EventStatus>())
+                        {
+                            <option value="@s" selected="@(Model.Status == s)">@s</option>
+                        }
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Max Check-in Per Guest</label>
+                    <input name="MaxCheckinPerGuest" type="number" min="1" value="@Model.MaxCheckinPerGuest" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Check-in Start</label>
+                    <input name="CheckinStartTime" type="datetime-local" value="@(Model.CheckinStartTime?.ToString("yyyy-MM-ddTHH:mm"))" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Check-in End</label>
+                    <input name="CheckinEndTime" type="datetime-local" value="@(Model.CheckinEndTime?.ToString("yyyy-MM-ddTHH:mm"))" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+                </div>
+                <div class="flex items-center pt-6">
+                    <label class="flex items-center gap-2 cursor-pointer">
+                        <input name="AllowMultipleCheckin" type="checkbox" value="true" @(Model.AllowMultipleCheckin ? "checked" : "") class="w-4 h-4 text-indigo-600 border-slate-300 rounded focus:ring-indigo-500" />
+                        <span class="text-sm text-slate-700">Allow Multiple Check-in</span>
+                    </label>
+                </div>
+            </div>
+            <div class="flex gap-3 mt-6 pt-6 border-t border-slate-100">
+                <button type="submit" class="px-5 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition text-sm font-medium">Save Changes</button>
+                <a asp-action="Index" class="px-5 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition text-sm font-medium">Cancel</a>
+            </div>
+        </form>
+    </div>
+</div>

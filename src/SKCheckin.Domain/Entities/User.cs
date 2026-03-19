@@ -1,0 +1,38 @@
+using SKCheckin.Domain.Common;
+using SKCheckin.Domain.Enums;
+
+namespace SKCheckin.Domain.Entities;
+
+public class User : BaseEntity
+{
+    public string Username { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string PasswordHash { get; set; } = string.Empty;
+    public string FullName { get; set; } = string.Empty;
+    public UserRole Role { get; set; } = UserRole.Viewer;
+    public bool IsActive { get; set; } = true;
+    public DateTime? LastLoginAt { get; set; }
+    public string? LastLoginIp { get; set; }
+    public string? RefreshToken { get; set; }
+    public DateTime? RefreshTokenExpiry { get; set; }
+    public int FailedLoginCount { get; set; }
+    public DateTime? LockoutEnd { get; set; }
+
+    // Domain methods
+    public bool IsLockedOut() => LockoutEnd.HasValue && LockoutEnd.Value > DateTime.UtcNow;
+
+    public void RecordFailedLogin(int maxAttempts = 5, int lockoutMinutes = 15)
+    {
+        FailedLoginCount++;
+        if (FailedLoginCount >= maxAttempts)
+            LockoutEnd = DateTime.UtcNow.AddMinutes(lockoutMinutes);
+    }
+
+    public void RecordSuccessfulLogin(string? ipAddress)
+    {
+        FailedLoginCount = 0;
+        LockoutEnd = null;
+        LastLoginAt = DateTime.UtcNow;
+        LastLoginIp = ipAddress;
+    }
+}

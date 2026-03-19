@@ -1,0 +1,32 @@
+# Build results
+*.dll
+*.pdb
+*.exe
+*.deps.json
+*.runtimeconfig.json
+web.config
+
+# .NET
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+
+# Logs
+logs/
+
+# Runtime
+runtimes/
+
+# Static files (publish output)
+wwwroot/
+
+# IDE
+.vs/
+.vscode/
+*.user
+*.suo
+
+# OS
+.DS_Store
+Thumbs.db

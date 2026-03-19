@@ -1,0 +1,66 @@
+@{
+    ViewData["Title"] = "Check-in History";
+    var ev = ViewBag.Event as SKCheckin.Application.Features.Events.DTOs.EventDto;
+    var checkins = ViewBag.Checkins as IEnumerable<SKCheckin.Application.Features.Checkins.DTOs.RecentCheckinDto>;
+}
+
+<div class="space-y-6">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <h2 class="text-xl font-bold text-slate-800">Check-in History</h2>
+            <p class="text-sm text-slate-500 mt-1">@ev?.EventName &middot; @ev?.EventCode</p>
+        </div>
+        <a asp-action="EventReport" asp-route-eventId="@ev?.Id" class="text-sm text-indigo-600 hover:text-indigo-700 font-medium">&larr; Back to Report</a>
+    </div>
+
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-100">
+            <h3 class="text-sm font-semibold text-slate-700">All Check-ins (@(checkins?.Count() ?? 0))</h3>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead class="bg-slate-50 text-slate-500 text-xs uppercase">
+                    <tr>
+                        <th class="px-4 py-3 text-left font-medium">#</th>
+                        <th class="px-4 py-3 text-left font-medium">Guest</th>
+                        <th class="px-4 py-3 text-left font-medium">Company</th>
+                        <th class="px-4 py-3 text-left font-medium">Group</th>
+                        <th class="px-4 py-3 text-left font-medium">Ticket</th>
+                        <th class="px-4 py-3 text-left font-medium">Table</th>
+                        <th class="px-4 py-3 text-left font-medium">Zone</th>
+                        <th class="px-4 py-3 text-left font-medium">Gate</th>
+                        <th class="px-4 py-3 text-left font-medium">Time</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @if (checkins != null && checkins.Any())
+                    {
+                        var idx = 0;
+                        @foreach (var c in checkins)
+                        {
+                            idx++;
+                            <tr class="hover:bg-slate-50">
+                                <td class="px-4 py-3 text-slate-400">@idx</td>
+                                <td class="px-4 py-3 font-medium text-slate-800">
+                                    @c.FullName
+                                    @if (c.IsVip) { <span class="ml-1 px-1.5 py-0.5 text-[10px] font-semibold bg-amber-100 text-amber-700 rounded">VIP</span> }
+                                </td>
+                                <td class="px-4 py-3 text-slate-600">@c.Company</td>
+                                <td class="px-4 py-3 text-slate-600">@c.GuestGroup</td>
+                                <td class="px-4 py-3 text-slate-600">@c.TicketType</td>
+                                <td class="px-4 py-3 text-slate-600">@c.TableNumber</td>
+                                <td class="px-4 py-3 text-slate-600">@c.Zone</td>
+                                <td class="px-4 py-3 text-slate-600">@c.Gate</td>
+                                <td class="px-4 py-3 text-slate-500">@c.CheckinTime.ToString("MMM dd HH:mm:ss")</td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr><td colspan="9" class="px-4 py-12 text-center text-slate-400">No check-in history yet.</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

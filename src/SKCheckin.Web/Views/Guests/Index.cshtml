@@ -1,0 +1,148 @@
+@model IEnumerable<SKCheckin.Application.Features.Guests.DTOs.GuestDto>
+@{
+    ViewData["Title"] = "Guests";
+    var eventId = ViewBag.EventId as Guid?;
+    var eventName = ViewBag.EventName as string;
+    var search = ViewBag.Search as string;
+    var group = ViewBag.Group as string;
+    var status = ViewBag.Status as string;
+    var page = (int)(ViewBag.Page ?? 1);
+    var totalPages = (int)(ViewBag.TotalPages ?? 1);
+}
+
+<div class="space-y-4">
+    <!-- Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <h2 class="text-xl font-bold text-slate-800">Guests</h2>
+            @if (eventName != null)
+            {
+                <p class="text-sm text-slate-500 mt-0.5">@eventName</p>
+            }
+        </div>
+        <div class="flex flex-wrap gap-2">
+            @if (eventId != null)
+            {
+                <a asp-action="Import" asp-route-eventId="@eventId" class="inline-flex items-center gap-2 px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition text-sm font-medium">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                    Import
+                </a>
+                <a href="/api/guests/export?eventId=@eventId" class="inline-flex items-center gap-2 px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition text-sm font-medium">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                    Export
+                </a>
+                <a href="/api/guests/generate-qr?eventId=@eventId" class="inline-flex items-center gap-2 px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition text-sm font-medium">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/></svg>
+                    Generate QR
+                </a>
+                <a asp-action="Create" asp-route-eventId="@eventId" class="inline-flex items-center gap-2 px-3 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition text-sm font-medium">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                    Add Guest
+                </a>
+            }
+        </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+        <form method="get" class="flex flex-col sm:flex-row gap-3">
+            <input type="hidden" name="eventId" value="@eventId" />
+            <input type="text" name="search" value="@search" placeholder="Search by name, code, company..."
+                   class="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+            <input type="text" name="group" value="@group" placeholder="Group"
+                   class="w-36 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+            <select name="status" class="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                <option value="">All Statuses</option>
+                <option value="CheckedIn" selected="@(status == "CheckedIn")">Checked In</option>
+                <option value="NotCheckedIn" selected="@(status == "NotCheckedIn")">Not Checked In</option>
+            </select>
+            <button type="submit" class="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition text-sm font-medium">Filter</button>
+        </form>
+    </div>
+
+    <!-- Table -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead class="bg-slate-50 text-slate-500 text-xs uppercase">
+                    <tr>
+                        <th class="px-4 py-3 text-left font-medium">Code</th>
+                        <th class="px-4 py-3 text-left font-medium">Name</th>
+                        <th class="px-4 py-3 text-left font-medium">Company</th>
+                        <th class="px-4 py-3 text-left font-medium">Group</th>
+                        <th class="px-4 py-3 text-left font-medium">Ticket</th>
+                        <th class="px-4 py-3 text-center font-medium">Table</th>
+                        <th class="px-4 py-3 text-center font-medium">Seat</th>
+                        <th class="px-4 py-3 text-center font-medium">Zone</th>
+                        <th class="px-4 py-3 text-center font-medium">Slots</th>
+                        <th class="px-4 py-3 text-center font-medium">Status</th>
+                        <th class="px-4 py-3 text-right font-medium">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @if (Model != null && Model.Any())
+                    {
+                        @foreach (var g in Model)
+                        {
+                            var statusClass = g.CheckinStatus switch {
+                                CheckinStatus.CheckedIn => "bg-green-100 text-green-700",
+                                CheckinStatus.NotCheckedIn => "bg-slate-100 text-slate-600",
+                                CheckinStatus.Cancelled => "bg-red-100 text-red-600",
+                                _ => "bg-slate-100 text-slate-600"
+                            };
+                            <tr class="hover:bg-slate-50">
+                                <td class="px-4 py-3 font-mono text-xs text-slate-500">@g.GuestCode</td>
+                                <td class="px-4 py-3 font-medium text-slate-800">
+                                    @g.FullName
+                                    @if (g.IsVip) { <span class="ml-1 px-1.5 py-0.5 text-[10px] font-semibold bg-amber-100 text-amber-700 rounded">VIP</span> }
+                                </td>
+                                <td class="px-4 py-3 text-slate-600">@g.Company</td>
+                                <td class="px-4 py-3 text-slate-600">@g.GuestGroup</td>
+                                <td class="px-4 py-3 text-slate-600">@g.TicketType</td>
+                                <td class="px-4 py-3 text-center text-slate-600">@g.TableNumber</td>
+                                <td class="px-4 py-3 text-center text-slate-600">@g.SeatNumber</td>
+                                <td class="px-4 py-3 text-center text-slate-600">@g.Zone</td>
+                                <td class="px-4 py-3 text-center text-slate-600">@g.SlotCount</td>
+                                <td class="px-4 py-3 text-center">
+                                    <span class="px-2 py-1 rounded-full text-xs font-medium @statusClass">@g.CheckinStatus</span>
+                                </td>
+                                <td class="px-4 py-3 text-right">
+                                    <div class="flex items-center justify-end gap-1">
+                                        <a asp-action="Edit" asp-route-id="@g.Id" class="p-1.5 rounded hover:bg-slate-100 text-slate-500 hover:text-indigo-600" title="Edit">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                                        </a>
+                                        <form asp-action="Delete" asp-route-id="@g.Id" method="post" class="inline" onsubmit="return confirm('Delete this guest?')">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="p-1.5 rounded hover:bg-slate-100 text-slate-500 hover:text-red-600" title="Delete">
+                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr><td colspan="11" class="px-4 py-12 text-center text-slate-400">No guests found.</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @if (totalPages > 1)
+        {
+            <div class="px-4 py-3 border-t border-slate-100 flex items-center justify-between">
+                <span class="text-sm text-slate-500">Page @(page) of @totalPages</span>
+                <div class="flex gap-1">
+                    @for (int i = 1; i <= totalPages; i++)
+                    {
+                        var activeClass = i == page ? "bg-indigo-600 text-white" : "bg-white text-slate-600 hover:bg-slate-50";
+                        <a asp-action="Index" asp-route-eventId="@eventId" asp-route-page="@i" asp-route-search="@search"
+                           class="px-3 py-1 text-sm rounded border border-slate-200 @activeClass">@i</a>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+</div>
