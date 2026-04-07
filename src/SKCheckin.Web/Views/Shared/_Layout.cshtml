@@ -1,64 +1,86 @@
 <!DOCTYPE html>
-<html lang="en" class="h-full">
+<html lang="vi" class="h-full">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - SK Check-in</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
+    <title>@ViewData["Title"] - Gia Nguyễn APT</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23bea680'/><text x='16' y='22' font-family='Arial' font-weight='bold' font-size='16' fill='white' text-anchor='middle'>GN</text></svg>">
+    <script src="https://cdn.tailwindcss.com" csp-nonce></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4" csp-nonce></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js" csp-nonce></script>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
         [x-cloak] { display: none !important; }
-        .sidebar-link.active { background-color: rgba(255,255,255,0.15); }
+        body { font-family: 'Inter', system-ui, sans-serif; }
+        .sidebar-link.active { background-color: rgba(190,166,128,0.2); color: #bea680; }
+        .brand-font { font-family: 'Playfair Display', serif; }
+        .logo-gradient { background: linear-gradient(135deg, #bea680 0%, #d4c5a9 100%); }
     </style>
 </head>
 <body class="h-full bg-slate-50">
     <div class="flex h-full">
         <!-- Mobile overlay -->
-        <div id="sidebarOverlay" class="fixed inset-0 bg-black/50 z-30 hidden lg:hidden" onclick="toggleSidebar()"></div>
+        <div id="sidebarOverlay" class="fixed inset-0 bg-black/50 z-30 hidden lg:hidden" data-action="toggleSidebar"></div>
 
         <!-- Sidebar -->
-        <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-64 bg-indigo-700 text-white transform -translate-x-full lg:translate-x-0 transition-transform duration-200 flex flex-col">
-            <div class="flex items-center gap-3 px-6 py-5 border-b border-indigo-600">
-                <svg class="w-8 h-8 text-indigo-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                <span class="text-xl font-bold tracking-tight">SK Check-in</span>
+        <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-64 bg-[#1a1a1a] text-white transform -translate-x-full lg:translate-x-0 transition-transform duration-200 flex flex-col">
+            <div class="flex items-center gap-3 px-5 py-5 border-b border-[#333]">
+                <div class="w-10 h-10 logo-gradient rounded-xl flex items-center justify-center shadow-lg shadow-[#bea680]/20">
+                    <span class="text-white font-bold text-sm tracking-tight">GN</span>
+                </div>
+                <div>
+                    <span class="text-lg font-bold tracking-tight text-white">Gia Nguyễn APT</span>
+                    <p class="text-[10px] text-[#666] uppercase tracking-widest">Event Management</p>
+                </div>
             </div>
             <nav class="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-                <a asp-controller="Dashboard" asp-action="Index" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-indigo-100 hover:bg-indigo-600 transition">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-4 0a1 1 0 01-1-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 01-1 1"/></svg>
-                    Dashboard
-                </a>
-                <a asp-controller="Events" asp-action="Index" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-indigo-100 hover:bg-indigo-600 transition">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                    Events
-                </a>
-                <!-- Guests accessed via Events → event detail → guests -->
-                <a asp-controller="Templates" asp-action="Index" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-indigo-100 hover:bg-indigo-600 transition">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zm0 8a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zm12 0a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z"/></svg>
-                    Templates
-                </a>
-                <a asp-controller="Scanner" asp-action="Index" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-indigo-100 hover:bg-indigo-600 transition">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/></svg>
-                    Scanner
-                </a>
-                <a asp-controller="Reports" asp-action="Index" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-indigo-100 hover:bg-indigo-600 transition">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
-                    Reports
-                </a>
-                <a asp-controller="Export" asp-action="Index" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-indigo-100 hover:bg-indigo-600 transition">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                    Export
-                </a>
-                @if (User.IsInRole("SuperAdmin"))
+                @* Nhân viên chỉ thấy Quét mã *@
+                @if (!User.IsInRole("NhanVien"))
                 {
-                    <a asp-controller="Users" asp-action="Index" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-indigo-100 hover:bg-indigo-600 transition">
+                    <a asp-controller="Dashboard" asp-action="Index" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-[#d4c5a9] hover:bg-[#333] transition">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-4 0a1 1 0 01-1-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 01-1 1"/></svg>
+                        Tổng quan
+                    </a>
+                    <a asp-controller="Events" asp-action="Index" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-[#d4c5a9] hover:bg-[#333] transition">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                        Sự kiện
+                    </a>
+                }
+                <a asp-controller="Scanner" asp-action="Index" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-[#d4c5a9] hover:bg-[#333] transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/></svg>
+                    Quét mã
+                </a>
+                <a asp-controller="Seats" asp-action="Index" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-[#d4c5a9] hover:bg-[#333] transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+                    Xếp ghế
+                </a>
+                @if (!User.IsInRole("NhanVien"))
+                {
+                    <a asp-controller="Reports" asp-action="Index" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-[#d4c5a9] hover:bg-[#333] transition">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+                        Báo cáo
+                    </a>
+                }
+                @if (User.IsInRole("Admin") || User.IsInRole("QuanLy"))
+                {
+                    <a asp-controller="Audit" asp-action="Index" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-[#d4c5a9] hover:bg-[#333] transition">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/></svg>
+                        Nhật ký
+                    </a>
+                }
+                @if (User.IsInRole("Admin") || User.IsInRole("QuanLy"))
+                {
+                    <a asp-controller="Users" asp-action="Index" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-[#d4c5a9] hover:bg-[#333] transition">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
-                        Users
+                        @(User.IsInRole("Admin") ? "Người dùng" : "Nhân sự")
                     </a>
                 }
             </nav>
-            <div class="px-3 py-4 border-t border-indigo-600">
-                <div class="px-3 py-2 text-xs text-indigo-300">v1.0</div>
+            <div class="px-4 py-4 border-t border-[#333]">
+                <div class="flex items-center gap-2 px-2">
+                    <div class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
+                    <span class="text-[11px] text-[#555]">Gia Nguyễn APT v2.0</span>
+                </div>
             </div>
         </aside>
 
@@ -66,25 +88,28 @@
         <div class="flex-1 flex flex-col min-w-0">
             <!-- Top Bar -->
             <header class="sticky top-0 z-20 bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex items-center justify-between">
-                <button onclick="toggleSidebar()" class="lg:hidden p-2 -ml-2 rounded-md text-slate-500 hover:bg-slate-100">
+                <button data-action="toggleSidebar" class="lg:hidden p-2 -ml-2 rounded-md text-slate-500 hover:bg-slate-100">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
                 </button>
-                <h1 class="text-lg font-semibold text-slate-800 hidden sm:block">@(ViewData["Title"] ?? "")</h1>
-                <div class="flex items-center gap-4">
-                    <span class="text-sm text-slate-600">@User.FindFirst(System.Security.Claims.ClaimTypes.GivenName)?.Value</span>
+                <h1 class="text-lg font-semibold text-slate-800">@(ViewData["Title"] ?? "")</h1>
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="hidden sm:block text-right">
+                        <p class="text-sm font-medium text-slate-700">@User.FindFirst(System.Security.Claims.ClaimTypes.GivenName)?.Value</p>
+                        <p class="text-[10px] text-slate-400 uppercase tracking-wide">@(User.IsInRole("Admin") ? "Administrator" : User.IsInRole("QuanLy") ? "Quản lý" : User.IsInRole("DoiTac") ? "Đối tác" : "Nhân viên")</p>
+                    </div>
                     <div class="relative" id="userMenu">
-                        <button onclick="document.getElementById('userDropdown').classList.toggle('hidden')" class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm text-slate-700 hover:bg-slate-100 transition">
-                            <div class="w-8 h-8 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center font-semibold text-sm">
+                        <button id="userDropdownToggle" class="flex items-center gap-2 px-2 py-1.5 rounded-lg text-sm text-slate-700 hover:bg-slate-100 transition">
+                            <div class="w-9 h-9 rounded-full logo-gradient text-white flex items-center justify-center font-semibold text-sm shadow-sm">
                                 @(User.Identity?.Name?.Substring(0, 1).ToUpper() ?? "U")
                             </div>
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
                         </button>
                         <div id="userDropdown" class="hidden absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-slate-200 py-1 z-50">
-                            <a asp-controller="Auth" asp-action="ChangePassword" class="block px-4 py-2 text-sm text-slate-700 hover:bg-slate-50">Change Password</a>
+                            <a asp-controller="Auth" asp-action="ChangePassword" class="block px-4 py-2 text-sm text-slate-700 hover:bg-slate-50">Đổi mật khẩu</a>
                             <hr class="my-1 border-slate-100"/>
                             <form asp-controller="Auth" asp-action="Logout" method="post" class="m-0">
                                 @Html.AntiForgeryToken()
-                                <button type="submit" class="block w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50">Logout</button>
+                                <button type="submit" class="block w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50">Đăng xuất</button>
                             </form>
                         </div>
                     </div>
@@ -98,7 +123,7 @@
                     <div id="toast-success" class="mb-4 flex items-center gap-3 p-4 rounded-lg bg-green-50 border border-green-200 text-green-800">
                         <svg class="w-5 h-5 text-green-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                         <span class="text-sm">@TempData["Success"]</span>
-                        <button onclick="this.parentElement.remove()" class="ml-auto text-green-500 hover:text-green-700">&times;</button>
+                        <button data-action="dismissToast" class="ml-auto text-green-500 hover:text-green-700">&times;</button>
                     </div>
                 }
                 @if (TempData["Error"] != null)
@@ -106,7 +131,7 @@
                     <div id="toast-error" class="mb-4 flex items-center gap-3 p-4 rounded-lg bg-red-50 border border-red-200 text-red-800">
                         <svg class="w-5 h-5 text-red-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                         <span class="text-sm">@TempData["Error"]</span>
-                        <button onclick="this.parentElement.remove()" class="ml-auto text-red-500 hover:text-red-700">&times;</button>
+                        <button data-action="dismissToast" class="ml-auto text-red-500 hover:text-red-700">&times;</button>
                     </div>
                 }
                 @RenderBody()
@@ -116,8 +141,9 @@
 
     <!-- Toast container for JS toasts -->
     <div id="toast-container" class="fixed top-4 right-4 z-50 space-y-2"></div>
+    @Html.AntiForgeryToken()
 
-    <script>
+    <script csp-nonce>
         function toggleSidebar() {
             const sidebar = document.getElementById('sidebar');
             const overlay = document.getElementById('sidebarOverlay');
@@ -138,6 +164,64 @@
         });
         // Auto-dismiss toasts
         setTimeout(() => { document.getElementById('toast-success')?.remove(); document.getElementById('toast-error')?.remove(); }, 5000);
+
+        // Event delegation for data-action attributes
+        document.addEventListener('click', (e) => {
+            const actionEl = e.target.closest('[data-action]');
+            if (!actionEl) return;
+            const action = actionEl.dataset.action;
+            if (action === 'toggleSidebar') { toggleSidebar(); }
+            else if (action === 'dismissToast') { actionEl.parentElement.remove(); }
+        });
+        // User dropdown toggle
+        document.getElementById('userDropdownToggle')?.addEventListener('click', () => {
+            document.getElementById('userDropdown').classList.toggle('hidden');
+        });
+
+        // Global fetch wrapper: auto CSRF token + error handling
+        function getAntiForgeryToken() {
+            return document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+        }
+
+        async function apiFetch(url, options = {}) {
+            const defaults = { headers: {} };
+            const opts = { ...defaults, ...options };
+            opts.headers = { ...defaults.headers, ...options.headers };
+
+            // Auto-attach CSRF token for state-changing requests
+            if (opts.method && opts.method !== 'GET') {
+                opts.headers['RequestVerificationToken'] = getAntiForgeryToken();
+            }
+
+            const res = await fetch(url, opts);
+
+            if (res.status === 401) {
+                window.location.href = '/Auth/Login';
+                throw new Error('Unauthorized');
+            }
+            if (res.status === 403) {
+                showToast('Bạn không có quyền thực hiện thao tác này.', 'error');
+                throw new Error('Forbidden');
+            }
+            if (res.status === 429) {
+                showToast('Quá nhiều yêu cầu. Vui lòng thử lại sau.', 'error');
+                throw new Error('Rate limited');
+            }
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({ message: 'Lỗi hệ thống' }));
+                throw new Error(err.message || `HTTP ${res.status}`);
+            }
+            return res;
+        }
+
+        // JSON POST/PUT/DELETE helper
+        async function apiJson(url, method, body) {
+            return apiFetch(url, {
+                method,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body)
+            });
+        }
 
         function showToast(message, type = 'success') {
             const container = document.getElementById('toast-container');
