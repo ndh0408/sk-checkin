@@ -19,7 +19,7 @@ public class GuestConfiguration : IEntityTypeConfiguration<Guest>
         builder.Property(e => e.GuestGroup).HasMaxLength(100);
         builder.Property(e => e.TicketType).HasMaxLength(100);
         builder.Property(e => e.TableNumber).HasMaxLength(50);
-        builder.Property(e => e.SeatNumber).HasMaxLength(50);
+        builder.Property(e => e.SeatNumber).HasMaxLength(500);
         builder.Property(e => e.Zone).HasMaxLength(100);
         builder.Property(e => e.InvitationCode).HasMaxLength(50).IsRequired();
         builder.Property(e => e.QrToken).HasMaxLength(500).IsRequired();
@@ -33,10 +33,17 @@ public class GuestConfiguration : IEntityTypeConfiguration<Guest>
         builder.HasIndex(e => e.QrToken).IsUnique();
         builder.HasIndex(e => e.CheckinStatus);
         builder.HasIndex(e => e.EventId);
+        builder.HasIndex(e => new { e.EventId, e.CheckinStatus });
+        builder.HasIndex(e => e.CheckinTime);
 
         builder.HasOne(e => e.Event)
             .WithMany(ev => ev.Guests)
             .HasForeignKey(e => e.EventId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasMany(e => e.SeatAssignments)
+            .WithOne(sa => sa.Guest)
+            .HasForeignKey(sa => sa.GuestId)
             .OnDelete(DeleteBehavior.Cascade);
     }
 }

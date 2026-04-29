@@ -1,0 +1,133 @@
+@{
+    ViewData["Title"] = "Thùng rác";
+    ViewBag.Breadcrumbs = new (string, string?)[]
+    {
+        ("Quản trị", null),
+        ("Thùng rác", null)
+    };
+}
+
+<div class="space-y-6">
+    <partial name="_Breadcrumbs" />
+
+    <div>
+        <h2 class="text-xl font-bold text-slate-800">Thùng rác</h2>
+        <p class="text-sm text-slate-500 mt-0.5">Các mục đã xoá trong 30 ngày qua. Sau 30 ngày sẽ bị dọn tự động.</p>
+    </div>
+
+    <!-- Events section -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="px-5 py-3 border-b border-slate-100 flex items-center justify-between">
+            <h3 class="text-sm font-semibold text-slate-700">Sự kiện đã xoá</h3>
+            <span id="eventsCount" class="text-xs text-slate-400"></span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead class="bg-slate-50 text-slate-500 text-xs uppercase">
+                    <tr>
+                        <th class="px-4 py-3 text-left font-medium">Mã</th>
+                        <th class="px-4 py-3 text-left font-medium">Tên</th>
+                        <th class="px-4 py-3 text-left font-medium">Ngày sự kiện</th>
+                        <th class="px-4 py-3 text-left font-medium">Xoá lúc</th>
+                        <th class="px-4 py-3 text-left font-medium">Xoá bởi</th>
+                        <th class="px-4 py-3 text-right font-medium">Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody id="eventsBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Guests section -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="px-5 py-3 border-b border-slate-100 flex items-center justify-between">
+            <h3 class="text-sm font-semibold text-slate-700">Khách mời đã xoá</h3>
+            <span id="guestsCount" class="text-xs text-slate-400"></span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead class="bg-slate-50 text-slate-500 text-xs uppercase">
+                    <tr>
+                        <th class="px-4 py-3 text-left font-medium">Mã</th>
+                        <th class="px-4 py-3 text-left font-medium">Tên</th>
+                        <th class="px-4 py-3 text-left font-medium">Xoá lúc</th>
+                        <th class="px-4 py-3 text-left font-medium">Xoá bởi</th>
+                        <th class="px-4 py-3 text-right font-medium">Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody id="guestsBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @Html.AntiForgeryToken()
+    <script csp-nonce>
+        const esc = s => { const d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; };
+        const fmt = d => d ? new Date(d).toLocaleString('vi-VN') : '—';
+
+        async function loadTrash() {
+            renderSkeletonRows(document.getElementById('eventsBody'), { rows: 3, cols: 6 });
+            renderSkeletonRows(document.getElementById('guestsBody'), { rows: 3, cols: 5 });
+            try {
+                const res = await fetch('/api/admin/trash');
+                const json = await res.json();
+                document.getElementById('eventsCount').textContent = `${json.events.length} mục`;
+                document.getElementById('guestsCount').textContent = `${json.guests.length} mục`;
+
+                const evBody = document.getElementById('eventsBody');
+                evBody.innerHTML = json.events.length === 0
+                    ? '<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">Không có sự kiện đã xoá.</td></tr>'
+                    : json.events.map(e => `<tr class="hover:bg-slate-50">
+                        <td class="px-4 py-3 font-mono text-xs text-slate-500">${esc(e.eventCode)}</td>
+                        <td class="px-4 py-3 font-medium text-slate-800">${esc(e.eventName)}</td>
+                        <td class="px-4 py-3 text-slate-600 text-xs">${fmt(e.eventDate)}</td>
+                        <td class="px-4 py-3 text-slate-600 text-xs">${fmt(e.deletedAt)}</td>
+                        <td class="px-4 py-3 text-slate-500 text-xs">${esc(e.deletedBy)}</td>
+                        <td class="px-4 py-3 text-right"><button data-restore="Event" data-id="${e.id}" class="text-xs text-green-600 hover:underline">Khôi phục</button></td>
+                    </tr>`).join('');
+
+                const gBody = document.getElementById('guestsBody');
+                gBody.innerHTML = json.guests.length === 0
+                    ? '<tr><td colspan="5" class="px-4 py-8 text-center text-slate-400">Không có khách mời đã xoá.</td></tr>'
+                    : json.guests.map(g => `<tr class="hover:bg-slate-50">
+                        <td class="px-4 py-3 font-mono text-xs text-slate-500">${esc(g.guestCode)}</td>
+                        <td class="px-4 py-3 font-medium text-slate-800">${esc(g.fullName)}</td>
+                        <td class="px-4 py-3 text-slate-600 text-xs">${fmt(g.deletedAt)}</td>
+                        <td class="px-4 py-3 text-slate-500 text-xs">${esc(g.deletedBy)}</td>
+                        <td class="px-4 py-3 text-right"><button data-restore="Guest" data-id="${g.id}" class="text-xs text-green-600 hover:underline">Khôi phục</button></td>
+                    </tr>`).join('');
+            } catch(e) { showToast('Không tải được thùng rác', 'error'); }
+        }
+
+        document.addEventListener('click', async (e) => {
+            const btn = e.target.closest('[data-restore]');
+            if (!btn) return;
+            const entityType = btn.dataset.restore;
+            const id = btn.dataset.id;
+            const label = entityType === 'Event' ? 'sự kiện' : 'khách mời';
+            const ok = await showConfirm({
+                title: `Khôi phục ${label}`,
+                message: `Khôi phục ${label} này? ${entityType === 'Event' ? 'Tất cả khách mời + check-in liên quan cũng sẽ được khôi phục.' : ''}`,
+                type: 'success',
+                confirmText: 'Khôi phục'
+            });
+            if (!ok) return;
+
+            const csrf = document.querySelector('input[name="__RequestVerificationToken"]')?.value;
+            try {
+                const res = await fetch('/api/admin/trash/restore', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': csrf },
+                    body: JSON.stringify({ entityType, id })
+                });
+                const json = await res.json();
+                if (json.success) { showToast(json.message || 'Đã khôi phục', 'success'); loadTrash(); }
+                else showToast(json.message || 'Lỗi', 'error');
+            } catch(ex) { showToast('Lỗi kết nối', 'error'); }
+        });
+
+        loadTrash();
+    </script>
+}

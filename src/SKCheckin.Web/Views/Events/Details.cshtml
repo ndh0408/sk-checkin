@@ -8,63 +8,205 @@
         EventStatus.Cancelled => "bg-red-100 text-red-600",
         _ => "bg-slate-100 text-slate-600"
     };
+    var hasBg = !string.IsNullOrEmpty(Model.BackgroundImageUrl);
+    var canManageEvent = User.IsInRole("Admin") || User.IsInRole("QuanLy");
+    var canManageGuests = !User.IsInRole("NhanVien");
 }
 
 <div class="space-y-6">
-    <!-- Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-            <div class="flex items-center gap-3">
-                <h2 class="text-xl font-bold text-slate-800">@Model.EventName</h2>
-                <span class="px-2.5 py-1 rounded-full text-xs font-medium @badgeClass">@Model.Status</span>
+    <!-- Hero Section -->
+    <div class="relative rounded-2xl overflow-hidden shadow-xl @(hasBg ? "" : "bg-gradient-to-r from-[#1a1a1a] to-[#2a2520]")" style="min-height: 320px;">
+        @if (hasBg)
+        {
+            <img src="/@Model.BackgroundImageUrl" alt="@Model.EventName" class="absolute inset-0 w-full h-full object-cover" />
+            <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-black/20"></div>
+        }
+        <div class="relative z-10 flex flex-col justify-end h-full p-6 sm:p-8" style="min-height: 320px;">
+            <!-- Status Badge -->
+            <span class="absolute top-5 right-5 px-3 py-1.5 rounded-full text-xs font-semibold bg-white/90 @badgeClass shadow">@Model.Status</span>
+
+            <!-- Event Info -->
+            <div class="mb-4">
+                <p class="text-white/60 text-sm font-mono mb-2">@Model.EventCode</p>
+                <h1 class="text-3xl sm:text-4xl font-bold text-white drop-shadow-lg" style="font-family: 'Playfair Display', serif;">@Model.EventName</h1>
+                @if (!string.IsNullOrEmpty(Model.Description))
+                {
+                    <p class="text-white/70 mt-2 text-sm max-w-2xl">@Model.Description</p>
+                }
             </div>
-            <p class="text-sm text-slate-500 mt-1">@Model.EventCode</p>
-        </div>
-        <div class="flex gap-2">
-            <a asp-controller="Guests" asp-action="Index" asp-route-eventId="@Model.Id" class="inline-flex items-center gap-2 px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition text-sm font-medium">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-                View Guests
-            </a>
-            <a asp-controller="Dashboard" asp-action="Index" asp-route-eventId="@Model.Id" class="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition text-sm font-medium">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
-                Dashboard
-            </a>
-            <a asp-action="Edit" asp-route-id="@Model.Id" class="inline-flex items-center gap-2 px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition text-sm font-medium">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
-                Edit
-            </a>
+
+            <!-- Quick Stats on Banner -->
+            <div class="flex flex-wrap items-center gap-3 mb-5">
+                <div class="bg-white/15 rounded-lg px-4 py-2 text-white">
+                    <p class="text-xs text-white/60">Ngày</p>
+                    <p class="font-semibold">@Model.EventDate.AddHours(7).ToString("dd/MM/yyyy HH:mm")</p>
+                </div>
+                @if (!string.IsNullOrEmpty(Model.Venue))
+                {
+                    <div class="bg-white/15 rounded-lg px-4 py-2 text-white">
+                        <p class="text-xs text-white/60">Địa điểm</p>
+                        <p class="font-semibold">@Model.Venue</p>
+                    </div>
+                }
+                <div class="bg-white/15 rounded-lg px-4 py-2 text-white">
+                    <p class="text-xs text-white/60">Khách mời</p>
+                    <p class="font-semibold">@Model.TotalGuestCount <span class="text-xs text-white/50">(@Model.TotalSlotCount vé)</span></p>
+                </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="flex flex-wrap gap-2">
+                @if (canManageGuests)
+                {
+                    <a asp-controller="Guests" asp-action="Index" asp-route-eventId="@Model.Id" class="inline-flex items-center gap-2 px-4 py-2.5 bg-white text-slate-800 rounded-lg hover:bg-slate-100 transition text-sm font-semibold shadow">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                        Khách mời
+                    </a>
+                    <a asp-controller="Dashboard" asp-action="Index" asp-route-eventId="@Model.Id" class="inline-flex items-center gap-2 px-4 py-2.5 bg-[#bea680] text-white rounded-lg hover:bg-[#a89470] transition text-sm font-semibold shadow">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+                        Tổng quan
+                    </a>
+                }
+                <a asp-controller="Scanner" asp-action="Index" class="inline-flex items-center gap-2 px-4 py-2.5 bg-green-600 text-white rounded-lg hover:bg-green-700 transition text-sm font-semibold shadow">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/></svg>
+                    Quét mã
+                </a>
+                @if (canManageEvent)
+                {
+                    <a asp-action="Edit" asp-route-id="@Model.Id" class="inline-flex items-center gap-2 px-4 py-2.5 bg-white/20 text-white rounded-lg hover:bg-white/30 transition text-sm font-medium border border-white/30">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                        Sửa
+                    </a>
+                }
+            </div>
         </div>
     </div>
 
-    <!-- Info Cards -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
-            <p class="text-sm text-slate-500">Date</p>
-            <p class="text-lg font-semibold text-slate-800 mt-1">@Model.EventDate.ToString("MMM dd, yyyy")</p>
-            <p class="text-xs text-slate-400">@Model.EventDate.ToString("hh:mm tt")</p>
-        </div>
-        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
-            <p class="text-sm text-slate-500">Venue</p>
-            <p class="text-lg font-semibold text-slate-800 mt-1">@(Model.Venue ?? "Not set")</p>
-            <p class="text-xs text-slate-400">@Model.VenueAddress</p>
-        </div>
-        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
-            <p class="text-sm text-slate-500">Total Guests</p>
-            <p class="text-lg font-semibold text-blue-600 mt-1">@Model.TotalGuestCount</p>
-            <p class="text-xs text-slate-400">@Model.TotalSlotCount total slots</p>
-        </div>
-        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
-            <p class="text-sm text-slate-500">Settings</p>
-            <p class="text-sm text-slate-700 mt-1">Max check-in: @Model.MaxCheckinPerGuest</p>
-            <p class="text-xs text-slate-400">Multiple: @(Model.AllowMultipleCheckin ? "Yes" : "No")</p>
-        </div>
-    </div>
-
-    @if (!string.IsNullOrEmpty(Model.Description))
+    @if (canManageEvent)
     {
-        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
-            <h3 class="text-sm font-semibold text-slate-700 mb-2">Description</h3>
-            <p class="text-sm text-slate-600">@Model.Description</p>
+        <!-- Thành viên sự kiện -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h3 class="text-sm font-semibold text-slate-700">Thành viên sự kiện</h3>
+                <button id="toggleAddMemberBtn" class="px-3 py-1.5 bg-[#bea680] text-white rounded-lg hover:bg-[#a89470] transition text-xs font-medium">
+                    + Thêm thành viên
+                </button>
+            </div>
+
+            <div id="addMemberForm" class="hidden px-5 py-4 border-b border-slate-100 bg-slate-50">
+                <div class="flex flex-col sm:flex-row gap-3">
+                    <select id="memberUserId" class="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-[#bea680] outline-none">
+                        <option value="">-- Chọn người dùng --</option>
+                    </select>
+                    <select id="memberRole" class="w-full sm:w-48 px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-[#bea680] outline-none">
+                        <option value="0">Quản lý sự kiện</option>
+                        <option value="1">Vận hành</option>
+                        <option value="2" selected>Nhân viên quét QR</option>
+                        <option value="3">Chỉ xem</option>
+                    </select>
+                    <button id="assignMemberBtn" class="px-4 py-2 bg-[#bea680] text-white rounded-lg hover:bg-[#a89470] transition text-sm font-medium whitespace-nowrap">Thêm</button>
+                </div>
+            </div>
+
+            <div id="membersList" class="divide-y divide-slate-100">
+                <div class="px-5 py-8 text-center text-slate-400 text-sm">Đang tải...</div>
+            </div>
         </div>
     }
 </div>
+
+@section Scripts {
+    <script csp-nonce>
+        const eventId = '@Model.Id';
+        const roleNames = { 0: 'Quản lý', 1: 'Vận hành', 2: 'Nhân viên quét QR', 3: 'Chỉ xem' };
+        const roleBadges = { 0: 'bg-purple-100 text-purple-700', 1: 'bg-blue-100 text-blue-700', 2: 'bg-green-100 text-green-700', 3: 'bg-slate-100 text-slate-600' };
+        const esc = (s) => { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; };
+
+        async function loadMembers() {
+            try {
+                const res = await fetch(`/api/events/${eventId}/users`);
+                const data = await res.json();
+                const list = document.getElementById('membersList');
+                if (!data || data.length === 0) {
+                    list.innerHTML = '<div class="px-5 py-8 text-center text-slate-400 text-sm">Chưa có thành viên nào.</div>';
+                    return;
+                }
+                list.innerHTML = data.map(m => `
+                    <div class="px-5 py-3 flex items-center justify-between hover:bg-slate-50">
+                        <div class="flex items-center gap-3">
+                            <div class="w-8 h-8 rounded-full bg-[#f5f0e8] text-[#bea680] flex items-center justify-center font-semibold text-sm">${esc((m.userName || '?')[0].toUpperCase())}</div>
+                            <div>
+                                <p class="text-sm font-medium text-slate-800">${esc(m.fullName || m.userName)}</p>
+                                <p class="text-xs text-slate-500">${esc(m.email || '')}</p>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="px-2 py-1 rounded-full text-xs font-medium ${roleBadges[m.role] || roleBadges[3]}">${esc(roleNames[m.role] || 'Chỉ xem')}</span>
+                            <button data-remove-user="${esc(m.userId)}" class="p-1 rounded hover:bg-red-50 text-slate-400 hover:text-red-500" title="Xóa">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (e) { console.error(e); }
+        }
+
+        async function loadUsers() {
+            try {
+                const select = document.getElementById('memberUserId');
+                const usersRes = await fetch(`/api/events/${eventId}/users/available`);
+                if (usersRes.ok) {
+                    const users = await usersRes.json();
+                    select.innerHTML = '<option value="">-- Chọn người dùng --</option>' +
+                        users.map(u => `<option value="${esc(u.id)}">${esc(u.fullName)} (${esc(u.username)})</option>`).join('');
+                }
+            } catch (e) { console.error(e); }
+        }
+
+        async function assignMember() {
+            const userId = document.getElementById('memberUserId').value;
+            const role = parseInt(document.getElementById('memberRole').value);
+            if (!userId) { alert('Vui lòng chọn người dùng'); return; }
+            try {
+                await apiJson(`/api/events/${eventId}/users`, 'POST', { userId, role });
+                loadMembers();
+                loadUsers();
+                document.getElementById('addMemberForm').classList.add('hidden');
+            } catch (e) { alert('Lỗi khi thêm thành viên'); }
+        }
+
+        async function removeMember(userId) {
+            const ok = await showConfirm({
+                title: 'Xoá thành viên',
+                message: 'Thành viên này sẽ không còn quyền truy cập sự kiện. Có thể thêm lại sau.',
+                type: 'danger',
+                confirmText: 'Xoá'
+            });
+            if (!ok) return;
+            try {
+                await apiFetch(`/api/events/${eventId}/users/${userId}`, { method: 'DELETE' });
+                loadMembers();
+                loadUsers();
+                showToast('Đã xoá thành viên', 'success');
+            } catch (e) { showToast('Lỗi khi xoá thành viên', 'error'); }
+        }
+
+        // Event listeners for member management
+        document.getElementById('toggleAddMemberBtn')?.addEventListener('click', () => {
+            document.getElementById('addMemberForm').classList.toggle('hidden');
+        });
+        document.getElementById('assignMemberBtn')?.addEventListener('click', () => {
+            assignMember();
+        });
+        // Event delegation for remove member buttons (dynamically generated)
+        document.getElementById('membersList')?.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-remove-user]');
+            if (btn) removeMember(btn.dataset.removeUser);
+        });
+
+        @if (canManageEvent)
+        {
+            <text>loadMembers(); loadUsers();</text>
+        }
+    </script>
+}

@@ -1,86 +1,149 @@
 @model SKCheckin.Application.Features.Guests.DTOs.CreateGuestRequest
 @{
-    ViewData["Title"] = "Add Guest";
+    ViewData["Title"] = "Thêm khách mời";
     var eventId = ViewBag.EventId as Guid?;
 }
 
-<div class="max-w-2xl mx-auto">
-    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-        <h2 class="text-xl font-bold text-slate-800 mb-6">Add Guest</h2>
+<div class="max-w-2xl mx-auto space-y-4">
+    <!-- Toggle buttons -->
+    <div class="flex gap-2">
+        <button id="btnSingle" data-mode="single" class="px-4 py-2 rounded-lg text-sm font-medium transition bg-[#bea680] text-white">Thêm từng người</button>
+        <button id="btnBulk" data-mode="bulk" class="px-4 py-2 rounded-lg text-sm font-medium transition bg-slate-100 text-slate-700 hover:bg-slate-200">Nhập hàng loạt</button>
+    </div>
+
+    <!-- Single guest form -->
+    <div id="singleForm" class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+        <h2 class="text-xl font-bold text-slate-800 mb-6">Thêm khách mời</h2>
 
         <div asp-validation-summary="ModelOnly" class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm"></div>
 
-        <form method="post" asp-action="Create">
+        <form method="post" asp-action="Create" data-submit-guard data-dirty-guard>
             @Html.AntiForgeryToken()
             <input type="hidden" name="EventId" value="@eventId" />
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div class="sm:col-span-2">
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Full Name *</label>
-                    <input asp-for="FullName" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Họ tên *</label>
+                    <input asp-for="FullName" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-[#bea680] focus:border-[#bea680] outline-none" />
                 </div>
                 <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Display Name</label>
-                    <input asp-for="DisplayName" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Nhóm khách</label>
+                    <input asp-for="GuestGroup" placeholder="VD: Bàn 1, VIP, Đối tác..." class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-[#bea680] focus:border-[#bea680] outline-none" />
                 </div>
                 <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Email</label>
-                    <input asp-for="Email" type="email" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Phone</label>
-                    <input asp-for="Phone" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Company</label>
-                    <input asp-for="Company" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Position</label>
-                    <input asp-for="Position" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Guest Group</label>
-                    <input asp-for="GuestGroup" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Ticket Type</label>
-                    <input asp-for="TicketType" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Slot Count</label>
-                    <input asp-for="SlotCount" type="number" min="1" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Companion Count</label>
-                    <input asp-for="CompanionCount" type="number" min="0" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Table Number</label>
-                    <input asp-for="TableNumber" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Seat Number</label>
-                    <input asp-for="SeatNumber" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Zone</label>
-                    <input asp-for="Zone" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
-                </div>
-                <div class="flex items-center pt-6">
-                    <label class="flex items-center gap-2 cursor-pointer">
-                        <input asp-for="IsVip" type="checkbox" class="w-4 h-4 text-indigo-600 border-slate-300 rounded focus:ring-indigo-500" />
-                        <span class="text-sm text-slate-700">VIP Guest</span>
-                    </label>
-                </div>
-                <div class="sm:col-span-2">
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Notes</label>
-                    <textarea asp-for="Notes" rows="2" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"></textarea>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Số vé</label>
+                    <input asp-for="SlotCount" type="number" min="1" value="1" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-[#bea680] focus:border-[#bea680] outline-none" />
                 </div>
             </div>
             <div class="flex gap-3 mt-6 pt-6 border-t border-slate-100">
-                <button type="submit" class="px-5 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition text-sm font-medium">Add Guest</button>
-                <a asp-action="Index" asp-route-eventId="@eventId" class="px-5 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition text-sm font-medium">Cancel</a>
+                <button type="submit" class="px-5 py-2 bg-[#bea680] text-white rounded-lg hover:bg-[#a89470] transition text-sm font-medium">Thêm khách mời</button>
+                <a asp-action="Index" asp-route-eventId="@eventId" class="px-5 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition text-sm font-medium">Hủy</a>
+            </div>
+        </form>
+    </div>
+
+    <!-- Bulk input form -->
+    <div id="bulkForm" class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 hidden">
+        <h2 class="text-xl font-bold text-slate-800 mb-2">Nhập hàng loạt</h2>
+        <p class="text-sm text-slate-500 mb-4">Nhập mỗi tên khách trên một dòng. Có thể thêm số vé sau dấu phẩy (mặc định là 1).</p>
+        <p class="text-xs text-slate-400 mb-4">Ví dụ:<br/>Nguyễn Văn A<br/>Trần Thị B, 2<br/>Lê Văn C, 3</p>
+
+        <div id="bulkError" class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm hidden"></div>
+        <div id="bulkSuccess" class="mb-4 p-3 rounded-lg bg-green-50 border border-green-200 text-green-700 text-sm hidden"></div>
+
+        <form id="bulkFormEl">
+            <input type="hidden" name="EventId" value="@eventId" />
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Danh sách khách mời *</label>
+                    <textarea id="namesText" name="NamesText" rows="10" placeholder="Nguyễn Văn A&#10;Trần Thị B, 2&#10;Lê Văn C, 3" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-[#bea680] focus:border-[#bea680] outline-none font-mono"></textarea>
+                </div>
+            </div>
+            <div class="flex items-center gap-4 mt-4">
+                <p id="lineCount" class="text-sm text-slate-500">0 khách</p>
+            </div>
+            <div class="flex gap-3 mt-6 pt-6 border-t border-slate-100">
+                <button type="submit" id="btnBulkSubmit" class="px-5 py-2 bg-[#bea680] text-white rounded-lg hover:bg-[#a89470] transition text-sm font-medium">Thêm tất cả</button>
+                <a asp-action="Index" asp-route-eventId="@eventId" class="px-5 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition text-sm font-medium">Hủy</a>
             </div>
         </form>
     </div>
 </div>
+
+@section Scripts {
+    <script csp-nonce>
+        const esc = (s) => { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; };
+        // Mode switch button listeners
+        document.getElementById('btnSingle').addEventListener('click', () => switchMode('single'));
+        document.getElementById('btnBulk').addEventListener('click', () => switchMode('bulk'));
+
+        function switchMode(mode) {
+            document.getElementById('singleForm').classList.toggle('hidden', mode !== 'single');
+            document.getElementById('bulkForm').classList.toggle('hidden', mode !== 'bulk');
+            document.getElementById('btnSingle').className = mode === 'single'
+                ? 'px-4 py-2 rounded-lg text-sm font-medium transition bg-[#bea680] text-white'
+                : 'px-4 py-2 rounded-lg text-sm font-medium transition bg-slate-100 text-slate-700 hover:bg-slate-200';
+            document.getElementById('btnBulk').className = mode === 'bulk'
+                ? 'px-4 py-2 rounded-lg text-sm font-medium transition bg-[#bea680] text-white'
+                : 'px-4 py-2 rounded-lg text-sm font-medium transition bg-slate-100 text-slate-700 hover:bg-slate-200';
+        }
+
+        const textarea = document.getElementById('namesText');
+        textarea.addEventListener('input', () => {
+            const lines = textarea.value.split('\n').filter(l => l.trim().length > 0);
+            document.getElementById('lineCount').textContent = lines.length + ' khách';
+        });
+
+        document.getElementById('bulkFormEl').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const errorEl = document.getElementById('bulkError');
+            const successEl = document.getElementById('bulkSuccess');
+            errorEl.classList.add('hidden');
+            successEl.classList.add('hidden');
+
+            const namesText = textarea.value.trim();
+            if (!namesText) {
+                errorEl.textContent = 'Vui lòng nhập ít nhất một tên khách.';
+                errorEl.classList.remove('hidden');
+                return;
+            }
+
+            const btn = document.getElementById('btnBulkSubmit');
+            btn.disabled = true;
+            btn.textContent = 'Đang thêm...';
+
+            try {
+                const formData = new URLSearchParams();
+                formData.append('EventId', '@eventId');
+                formData.append('NamesText', namesText);
+                formData.append('SlotCount', '1');
+
+                const res = await apiFetch('@Url.Action("BulkCreate", "Guests", new { eventId = eventId })', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: formData.toString()
+                });
+
+                const result = await res.json();
+                if (result.success) {
+                    successEl.textContent = `Đã thêm thành công ${result.count} khách mời.`;
+                    successEl.classList.remove('hidden');
+                    textarea.value = '';
+                    document.getElementById('lineCount').textContent = '0 khách';
+                    if (result.errors && result.errors.length > 0) {
+                        errorEl.innerHTML = 'Lỗi:<br/>' + result.errors.map(e => `- Dòng ${e.row}: ${esc(e.message)}`).join('<br/>');
+                        errorEl.classList.remove('hidden');
+                    }
+                } else {
+                    errorEl.textContent = result.message || 'Có lỗi xảy ra.';
+                    errorEl.classList.remove('hidden');
+                }
+            } catch (ex) {
+                errorEl.textContent = 'Lỗi kết nối: ' + ex.message;
+                errorEl.classList.remove('hidden');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Thêm tất cả';
+            }
+        });
+    </script>
+}

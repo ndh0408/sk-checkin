@@ -1,121 +1,318 @@
-@model IEnumerable<SKCheckin.Application.Features.Events.DTOs.EventSummaryDto>
 @{
-    ViewData["Title"] = "Events";
-    var search = ViewBag.Search as string;
-    var status = ViewBag.Status as EventStatus?;
-    var page = (int)(ViewBag.Page ?? 1);
-    var totalPages = (int)(ViewBag.TotalPages ?? 1);
+    ViewData["Title"] = "Sự kiện";
+    var canManageEvents = User.IsInRole("Admin") || User.IsInRole("QuanLy");
 }
 
 <div class="space-y-4">
-    <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <h2 class="text-xl font-bold text-slate-800">Events</h2>
-        <a asp-action="Create" class="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition text-sm font-medium">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-            Create Event
-        </a>
-    </div>
-
-    <!-- Filters -->
-    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-        <form method="get" class="flex flex-col sm:flex-row gap-3">
-            <input type="text" name="search" value="@search" placeholder="Search events..."
-                   class="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
-            <select name="status" class="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
-                <option value="">All Statuses</option>
-                @foreach (EventStatus s in Enum.GetValues<EventStatus>())
-                {
-                    <option value="@s" selected="@(status == s)">@s</option>
-                }
-            </select>
-            <button type="submit" class="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition text-sm font-medium">Filter</button>
-        </form>
-    </div>
-
-    <!-- Table -->
-    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-        <div class="overflow-x-auto">
-            <table class="w-full text-sm">
-                <thead class="bg-slate-50 text-slate-500 text-xs uppercase">
-                    <tr>
-                        <th class="px-4 py-3 text-left font-medium">Code</th>
-                        <th class="px-4 py-3 text-left font-medium">Name</th>
-                        <th class="px-4 py-3 text-left font-medium">Date</th>
-                        <th class="px-4 py-3 text-left font-medium">Venue</th>
-                        <th class="px-4 py-3 text-left font-medium">Status</th>
-                        <th class="px-4 py-3 text-center font-medium">Guests</th>
-                        <th class="px-4 py-3 text-center font-medium">Checked In</th>
-                        <th class="px-4 py-3 text-right font-medium">Actions</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                    @if (Model != null && Model.Any())
-                    {
-                        @foreach (var ev in Model)
-                        {
-                            var badgeClass = ev.Status switch {
-                                EventStatus.Active => "bg-green-100 text-green-700",
-                                EventStatus.Draft => "bg-slate-100 text-slate-600",
-                                EventStatus.Completed => "bg-blue-100 text-blue-700",
-                                EventStatus.Cancelled => "bg-red-100 text-red-600",
-                                _ => "bg-slate-100 text-slate-600"
-                            };
-                            <tr class="hover:bg-slate-50">
-                                <td class="px-4 py-3 font-mono text-xs text-slate-500">@ev.EventCode</td>
-                                <td class="px-4 py-3 font-medium text-slate-800">
-                                    <a asp-action="Details" asp-route-id="@ev.Id" class="hover:text-indigo-600">@ev.EventName</a>
-                                </td>
-                                <td class="px-4 py-3 text-slate-600">@ev.EventDate.ToString("MMM dd, yyyy")</td>
-                                <td class="px-4 py-3 text-slate-600">@ev.Venue</td>
-                                <td class="px-4 py-3">
-                                    <span class="px-2 py-1 rounded-full text-xs font-medium @badgeClass">@ev.Status</span>
-                                </td>
-                                <td class="px-4 py-3 text-center text-slate-600">@ev.TotalGuests</td>
-                                <td class="px-4 py-3 text-center text-slate-600">@ev.CheckedInCount</td>
-                                <td class="px-4 py-3 text-right">
-                                    <div class="flex items-center justify-end gap-1">
-                                        <a asp-action="Edit" asp-route-id="@ev.Id" class="p-1.5 rounded hover:bg-slate-100 text-slate-500 hover:text-indigo-600" title="Edit">
-                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
-                                        </a>
-                                        <form asp-action="Clone" asp-route-id="@ev.Id" method="post" class="inline">
-                                            @Html.AntiForgeryToken()
-                                            <button type="submit" class="p-1.5 rounded hover:bg-slate-100 text-slate-500 hover:text-blue-600" title="Clone">
-                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
-                                            </button>
-                                        </form>
-                                        <form asp-action="Delete" asp-route-id="@ev.Id" method="post" class="inline" onsubmit="return confirm('Delete this event?')">
-                                            @Html.AntiForgeryToken()
-                                            <button type="submit" class="p-1.5 rounded hover:bg-slate-100 text-slate-500 hover:text-red-600" title="Delete">
-                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-                                            </button>
-                                        </form>
-                                    </div>
-                                </td>
-                            </tr>
-                        }
-                    }
-                    else
-                    {
-                        <tr><td colspan="8" class="px-4 py-12 text-center text-slate-400">No events found.</td></tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-
-        @if (totalPages > 1)
+        <h2 class="text-xl font-bold text-slate-800">Sự kiện</h2>
+        @if (canManageEvents)
         {
-            <div class="px-4 py-3 border-t border-slate-100 flex items-center justify-between">
-                <span class="text-sm text-slate-500">Page @(page) of @totalPages</span>
-                <div class="flex gap-1">
-                    @for (int i = 1; i <= totalPages; i++)
-                    {
-                        var activeClass = i == page ? "bg-indigo-600 text-white" : "bg-white text-slate-600 hover:bg-slate-50";
-                        <a asp-action="Index" asp-route-page="@i" asp-route-search="@search" asp-route-status="@status"
-                           class="px-3 py-1 text-sm rounded border border-slate-200 @activeClass">@i</a>
-                    }
-                </div>
-            </div>
+            <a asp-action="Create" class="inline-flex items-center gap-2 px-4 py-2 bg-[#bea680] text-white rounded-lg hover:bg-[#a89470] transition text-sm font-medium">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                Tạo sự kiện
+            </a>
         }
     </div>
+
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+        <div class="flex flex-col sm:flex-row gap-3 flex-wrap">
+            <input type="text" id="searchInput" placeholder="Tìm sự kiện..."
+                   class="flex-1 min-w-[200px] px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-[#bea680] focus:border-[#bea680] outline-none" />
+            <select id="statusFilter" class="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-[#bea680] outline-none">
+                <option value="">Tất cả trạng thái</option>
+                <option value="Draft">Draft</option>
+                <option value="Active">Active</option>
+                <option value="Completed">Completed</option>
+                <option value="Cancelled">Cancelled</option>
+            </select>
+            <input type="text" id="dateFrom" placeholder="Ngày từ..." class="w-36 px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+            <input type="text" id="dateTo" placeholder="Ngày đến..." class="w-36 px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+            <button type="button" id="clearFilters" class="px-3 py-2 text-xs text-slate-500 hover:text-slate-700 underline">Xoá lọc</button>
+        </div>
+        <div class="mt-3 flex items-center gap-2 flex-wrap">
+            <span class="text-xs text-slate-400">Lọc lưu:</span>
+            <div id="savedFilterChips" class="flex flex-wrap gap-1.5"></div>
+            <button type="button" id="saveCurrentFilter" class="ml-auto text-xs text-[#bea680] hover:underline">+ Lưu bộ lọc hiện tại</button>
+        </div>
+    </div>
+
+    @Html.AntiForgeryToken()
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto max-h-[calc(100vh-280px)] overflow-y-auto">
+            <table class="w-full text-sm">
+                <thead class="bg-slate-50 text-slate-500 text-xs uppercase sticky top-0 z-10 shadow-sm">
+                    <tr>
+                        <th class="hidden sm:table-cell px-4 py-3 text-left font-medium bg-slate-50 cursor-pointer hover:text-slate-700" data-sort="code">Mã <span class="sort-ind" data-col="code"></span></th>
+                        <th class="px-4 py-3 text-left font-medium bg-slate-50 cursor-pointer hover:text-slate-700" data-sort="name">Tên <span class="sort-ind" data-col="name"></span></th>
+                        <th class="px-4 py-3 text-left font-medium bg-slate-50 cursor-pointer hover:text-slate-700" data-sort="date">Ngày <span class="sort-ind" data-col="date"></span></th>
+                        <th class="hidden sm:table-cell px-4 py-3 text-left font-medium bg-slate-50 cursor-pointer hover:text-slate-700" data-sort="venue">Địa điểm <span class="sort-ind" data-col="venue"></span></th>
+                        <th class="px-4 py-3 text-left font-medium bg-slate-50 cursor-pointer hover:text-slate-700" data-sort="status">Trạng thái <span class="sort-ind" data-col="status"></span></th>
+                        <th class="px-4 py-3 text-center font-medium bg-slate-50">Khách</th>
+                        <th class="hidden sm:table-cell px-4 py-3 text-center font-medium bg-slate-50">Đã check-in</th>
+                        @if (canManageEvents)
+                        {
+                            <th class="px-4 py-3 text-right font-medium bg-slate-50">Thao tác</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody id="tableBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+        </div>
+        <div id="pagination" class="px-4 py-3 border-t border-slate-100 flex items-center justify-between hidden">
+            <span id="pageInfo" class="text-sm text-slate-500"></span>
+            <div id="pageLinks" class="flex gap-1"></div>
+        </div>
+    </div>
 </div>
+
+@section Scripts {
+<script csp-nonce>
+    const canManage = @(canManageEvents ? "true" : "false");
+    let currentPage = 1;
+    const token = document.querySelector('meta[name="csrf-token"]')?.content ||
+                  document.querySelector('input[name="__RequestVerificationToken"]')?.value;
+
+    const searchInput = document.getElementById('searchInput');
+    const statusFilter = document.getElementById('statusFilter');
+
+    let debounceTimer;
+    searchInput.addEventListener('input', () => { clearTimeout(debounceTimer); debounceTimer = setTimeout(() => { currentPage = 1; loadData(); }, 300); });
+    statusFilter.addEventListener('change', () => { currentPage = 1; loadData(); });
+
+    const statusNames = { 0: 'Draft', 1: 'Active', 2: 'Completed', 3: 'Cancelled', Draft: 'Draft', Active: 'Active', Completed: 'Completed', Cancelled: 'Cancelled' };
+    const badgeClass = { Draft: 'bg-slate-100 text-slate-600', Active: 'bg-green-100 text-green-700', Completed: 'bg-blue-100 text-blue-700', Cancelled: 'bg-red-100 text-red-600' };
+    const esc = s => { const d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; };
+
+    let sortBy = null, sortDesc = true;
+
+    async function loadData() {
+        const search = searchInput.value.trim();
+        const status = statusFilter.value;
+        const from = document.getElementById('dateFrom')._flatpickr?.selectedDates[0];
+        const to = document.getElementById('dateTo')._flatpickr?.selectedDates[0];
+        const params = new URLSearchParams({ page: currentPage, pageSize: 20 });
+        if (search) params.set('search', search);
+        if (status) params.set('status', status);
+        if (sortBy) { params.set('sortBy', sortBy); params.set('sortDesc', sortDesc); }
+        if (from) params.set('fromDate', from.toISOString());
+        if (to) params.set('toDate', to.toISOString());
+
+        const tbody = document.getElementById('tableBody');
+        renderSkeletonRows(tbody, { rows: 5, cols: 8 });
+
+        let json;
+        try {
+            const res = await fetch('/api/events?' + params);
+            json = await res.json();
+        } catch (e) {
+            tbody.innerHTML = `<tr><td colspan="8" class="px-4 py-12 text-center">
+                <div class="text-red-500 mb-2">Không tải được danh sách sự kiện</div>
+                <button class="text-sm text-[#bea680] underline" onclick="loadData()">Thử lại</button>
+            </td></tr>`;
+            return;
+        }
+
+        if (!json.data || json.data.length === 0) {
+            const hasFilters = search || status;
+            tbody.innerHTML = `<tr><td colspan="8" class="px-4 py-12 text-center text-slate-400">
+                ${hasFilters
+                    ? 'Không tìm thấy sự kiện phù hợp bộ lọc.'
+                    : `<div class="mb-3">Chưa có sự kiện nào.</div>
+                       ${canManage ? '<a href="/Events/Create" class="inline-flex items-center gap-2 px-4 py-2 bg-[#bea680] text-white rounded-lg text-sm font-medium hover:bg-[#a88e6a]">+ Tạo sự kiện đầu tiên</a>' : ''}`
+                }
+            </td></tr>`;
+            document.getElementById('pagination').classList.add('hidden');
+            return;
+        }
+
+        tbody.innerHTML = json.data.map(ev => {
+            const sName = statusNames[ev.status] || ev.status;
+            const badge = badgeClass[sName] || 'bg-slate-100 text-slate-600';
+            const date = new Date(ev.eventDate).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+            let actions = '';
+            if (canManage) {
+                actions = `<td class="px-4 py-3 text-right" data-stop-propagation>
+                    <div class="flex items-center justify-end gap-1">
+                        <a href="/Events/Edit/${ev.id}" class="p-1.5 rounded hover:bg-slate-100 text-slate-500 hover:text-[#bea680]" title="Sửa">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                        </a>
+                        <button data-delete-event="${ev.id}" class="p-1.5 rounded hover:bg-slate-100 text-slate-500 hover:text-red-600" title="Xóa">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                        </button>
+                    </div>
+                </td>`;
+            }
+            return `<tr class="hover:bg-slate-50 cursor-pointer" data-href="/Events/Details/${ev.id}">
+                <td class="hidden sm:table-cell px-4 py-3 font-mono text-xs text-slate-500">${esc(ev.eventCode)}</td>
+                <td class="px-4 py-3 font-medium text-slate-800">${esc(ev.eventName)}</td>
+                <td class="px-4 py-3 text-slate-600">${date}</td>
+                <td class="hidden sm:table-cell px-4 py-3 text-slate-600">${esc(ev.venue || '')}</td>
+                <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs font-medium ${badge}">${sName}</span></td>
+                <td class="px-4 py-3 text-center text-slate-600">${ev.totalGuests}</td>
+                <td class="hidden sm:table-cell px-4 py-3 text-center text-slate-600">${ev.checkedInCount}</td>
+                ${actions}
+            </tr>`;
+        }).join('');
+
+        // Pagination
+        const pg = document.getElementById('pagination');
+        if (json.totalPages > 1) {
+            pg.classList.remove('hidden');
+            document.getElementById('pageInfo').textContent = `Trang ${json.page} / ${json.totalPages}`;
+            const links = document.getElementById('pageLinks');
+            links.innerHTML = '';
+            for (let i = 1; i <= json.totalPages; i++) {
+                const btn = document.createElement('button');
+                btn.textContent = i;
+                btn.className = `px-3 py-1 text-sm rounded border border-slate-200 ${i === json.page ? 'bg-[#bea680] text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`;
+                btn.onclick = () => { currentPage = i; loadData(); };
+                links.appendChild(btn);
+            }
+        } else {
+            pg.classList.add('hidden');
+        }
+    }
+
+    // Row click navigation + delete via event delegation
+    document.getElementById('tableBody').addEventListener('click', async function(e) {
+        const deleteBtn = e.target.closest('[data-delete-event]');
+        if (deleteBtn) {
+            e.stopPropagation();
+            const confirmed = await showConfirm({
+                title: 'Xóa sự kiện',
+                message: 'Bạn có chắc chắn muốn xóa sự kiện này? Hành động không thể hoàn tác.',
+                type: 'danger',
+                confirmText: 'Xóa',
+                cancelText: 'Hủy'
+            });
+            if (!confirmed) return;
+            const id = deleteBtn.dataset.deleteEvent;
+            const csrfToken = document.querySelector('input[name="__RequestVerificationToken"]')?.value;
+            try {
+                const res = await fetch(`/Events/Delete/${id}`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'RequestVerificationToken': csrfToken,
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    redirect: 'manual',
+                    body: '__RequestVerificationToken=' + encodeURIComponent(csrfToken)
+                });
+                if (res.ok) {
+                    showToast('Xóa sự kiện thành công.', 'success');
+                    loadData();
+                } else {
+                    const json = await res.json().catch(() => null);
+                    showAlert(json?.message || 'Không thể xóa sự kiện.', 'warning');
+                }
+            } catch { showAlert('Lỗi khi xóa sự kiện.', 'danger'); }
+            return;
+        }
+        if (e.target.closest('a') || e.target.closest('button')) return;
+        const row = e.target.closest('tr[data-href]');
+        if (row) window.location = row.dataset.href;
+    });
+
+    // Sort click headers
+    document.querySelectorAll('th[data-sort]').forEach(th => {
+        th.addEventListener('click', () => {
+            const col = th.dataset.sort;
+            if (sortBy !== col) { sortBy = col; sortDesc = false; }
+            else if (!sortDesc) { sortDesc = true; }
+            else { sortBy = null; sortDesc = true; }
+            document.querySelectorAll('.sort-ind').forEach(s => {
+                s.textContent = s.dataset.col === sortBy ? (sortDesc ? ' ↓' : ' ↑') : '';
+            });
+            currentPage = 1;
+            loadData();
+        });
+    });
+
+    // Date range pickers
+    flatpickr('#dateFrom', { dateFormat: 'd/m/Y', locale: { firstDayOfWeek: 1 }, onChange: () => { currentPage = 1; loadData(); } });
+    flatpickr('#dateTo', { dateFormat: 'd/m/Y', locale: { firstDayOfWeek: 1 }, onChange: () => { currentPage = 1; loadData(); } });
+
+    document.getElementById('clearFilters').addEventListener('click', () => {
+        searchInput.value = '';
+        statusFilter.value = '';
+        document.getElementById('dateFrom')._flatpickr?.clear();
+        document.getElementById('dateTo')._flatpickr?.clear();
+        sortBy = null; sortDesc = true;
+        document.querySelectorAll('.sort-ind').forEach(s => s.textContent = '');
+        currentPage = 1;
+        loadData();
+    });
+
+    // -----------------------------------------------------------------
+    // Saved filter presets (localStorage, shared across all events on this page)
+    // -----------------------------------------------------------------
+    const savedKey = 'event-filters';
+    function getFilterState() {
+        const from = document.getElementById('dateFrom')._flatpickr?.selectedDates[0];
+        const to = document.getElementById('dateTo')._flatpickr?.selectedDates[0];
+        return {
+            search: searchInput.value.trim(),
+            status: statusFilter.value,
+            sortBy, sortDesc,
+            fromDate: from ? from.toISOString() : null,
+            toDate: to ? to.toISOString() : null
+        };
+    }
+    function loadSaved() { try { return JSON.parse(localStorage.getItem(savedKey) || '[]'); } catch { return []; } }
+    function renderChips() {
+        const c = document.getElementById('savedFilterChips');
+        const s = loadSaved();
+        c.innerHTML = s.length === 0
+            ? '<span class="text-xs text-slate-300">(chưa có)</span>'
+            : s.map((f, i) => `
+                <span class="inline-flex items-center gap-1 px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded text-xs cursor-pointer" data-saved-idx="${i}">
+                    <span>${f.name}</span>
+                    <button class="text-slate-400 hover:text-red-600" data-saved-del="${i}">×</button>
+                </span>`).join('');
+    }
+    document.getElementById('saveCurrentFilter').addEventListener('click', () => {
+        const state = getFilterState();
+        if (!state.search && !state.status && !state.sortBy && !state.fromDate && !state.toDate) {
+            showToast('Chưa có filter nào để lưu', 'info'); return;
+        }
+        const name = prompt('Tên bộ lọc:');
+        if (!name) return;
+        const s = loadSaved();
+        s.push({ name, ...state });
+        localStorage.setItem(savedKey, JSON.stringify(s));
+        renderChips();
+        showToast('Đã lưu bộ lọc', 'success');
+    });
+    document.getElementById('savedFilterChips').addEventListener('click', (e) => {
+        const del = e.target.closest('[data-saved-del]');
+        if (del) {
+            e.stopPropagation();
+            const s = loadSaved(); s.splice(parseInt(del.dataset.savedDel), 1);
+            localStorage.setItem(savedKey, JSON.stringify(s));
+            renderChips(); return;
+        }
+        const chip = e.target.closest('[data-saved-idx]');
+        if (!chip) return;
+        const f = loadSaved()[parseInt(chip.dataset.savedIdx)];
+        if (!f) return;
+        searchInput.value = f.search || '';
+        statusFilter.value = f.status || '';
+        sortBy = f.sortBy || null;
+        sortDesc = f.sortDesc !== false;
+        const fromFp = document.getElementById('dateFrom')._flatpickr;
+        const toFp = document.getElementById('dateTo')._flatpickr;
+        if (f.fromDate && fromFp) fromFp.setDate(new Date(f.fromDate), false); else fromFp?.clear(false);
+        if (f.toDate && toFp) toFp.setDate(new Date(f.toDate), false); else toFp?.clear(false);
+        document.querySelectorAll('.sort-ind').forEach(s => {
+            s.textContent = s.dataset.col === sortBy ? (sortDesc ? ' ↓' : ' ↑') : '';
+        });
+        currentPage = 1;
+        loadData();
+    });
+    renderChips();
+
+    loadData();
+</script>
+}

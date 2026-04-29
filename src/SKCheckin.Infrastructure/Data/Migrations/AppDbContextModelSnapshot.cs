@@ -33,6 +33,10 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("Detail")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
                     b.Property<string>("EntityId")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
@@ -41,15 +45,24 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<Guid?>("EventId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("EventName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<string>("IpAddress")
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
 
                     b.Property<string>("NewValues")
-                        .HasColumnType("text");
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
 
                     b.Property<string>("OldValues")
-                        .HasColumnType("text");
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
 
                     b.Property<DateTime>("Timestamp")
                         .HasColumnType("timestamp with time zone");
@@ -66,6 +79,10 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                         .HasColumnType("character varying(200)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Action");
+
+                    b.HasIndex("EventId");
 
                     b.HasIndex("Timestamp");
 
@@ -86,10 +103,15 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("CreatedBy")
-                        .HasColumnType("text");
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeletedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<Guid?>("DeviceId")
                         .HasColumnType("uuid");
@@ -122,6 +144,12 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<DateTime>("ScannedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -134,9 +162,12 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("UpdatedBy")
-                        .HasColumnType("text");
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DeviceId");
 
                     b.HasIndex("EventId");
 
@@ -144,7 +175,13 @@ namespace SKCheckin.Infrastructure.Data.Migrations
 
                     b.HasIndex("GuestId");
 
+                    b.HasIndex("IsValid");
+
                     b.HasIndex("ScannedAt");
+
+                    b.HasIndex("EventId", "ScannedAt");
+
+                    b.HasIndex("EventId", "IsValid", "ScannedAt");
 
                     b.ToTable("Checkins");
                 });
@@ -159,10 +196,15 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("CreatedBy")
-                        .HasColumnType("text");
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeletedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<string>("DeviceCode")
                         .IsRequired()
@@ -186,6 +228,12 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                     b.Property<Guid?>("LastUserId")
                         .HasColumnType("uuid");
 
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
@@ -193,7 +241,8 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("UpdatedBy")
-                        .HasColumnType("text");
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<string>("UserAgent")
                         .HasMaxLength(500)
@@ -204,6 +253,10 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                     b.HasIndex("DeviceCode")
                         .IsUnique();
 
+                    b.HasIndex("LastUserId");
+
+                    b.HasIndex("Status");
+
                     b.ToTable("Devices");
                 });
 
@@ -213,8 +266,9 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<bool>("AllowMultipleCheckin")
-                        .HasColumnType("boolean");
+                    b.Property<string>("BackgroundImageUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<DateTime?>("CheckinEndTime")
                         .HasColumnType("timestamp with time zone");
@@ -229,11 +283,12 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
-                    b.Property<Guid?>("DefaultTemplateId")
-                        .HasColumnType("uuid");
-
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeletedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<string>("Description")
                         .HasMaxLength(2000)
@@ -258,13 +313,16 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
-                    b.Property<int>("MaxCheckinPerGuest")
-                        .HasColumnType("integer");
-
                     b.Property<string>("QrSecret")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");
@@ -279,19 +337,14 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("UpdatedBy")
-                        .HasColumnType("text");
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<string>("Venue")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
-                    b.Property<string>("VenueAddress")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
-
                     b.HasKey("Id");
-
-                    b.HasIndex("DefaultTemplateId");
 
                     b.HasIndex("EventCode")
                         .IsUnique();
@@ -299,6 +352,10 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                     b.HasIndex("EventDate");
 
                     b.HasIndex("Status");
+
+                    b.HasIndex("CreatedBy", "EventDate");
+
+                    b.HasIndex("Status", "EventDate");
 
                     b.ToTable("Events");
                 });
@@ -313,10 +370,15 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("CreatedBy")
-                        .HasColumnType("text");
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeletedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<Guid>("EventId")
                         .HasColumnType("uuid");
@@ -327,11 +389,18 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                     b.Property<int>("Role")
                         .HasColumnType("integer");
 
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("UpdatedBy")
-                        .HasColumnType("text");
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
@@ -346,141 +415,6 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                     b.ToTable("EventUsers");
                 });
 
-            modelBuilder.Entity("SKCheckin.Domain.Entities.ExportJob", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime?>("CompletedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<int>("CompletedItems")
-                        .HasColumnType("integer");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("CreatedBy")
-                        .HasColumnType("text");
-
-                    b.Property<DateTime?>("DeletedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("ErrorMessage")
-                        .HasMaxLength(2000)
-                        .HasColumnType("character varying(2000)");
-
-                    b.Property<Guid>("EventId")
-                        .HasColumnType("uuid");
-
-                    b.Property<int>("FailedItems")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("FileNamePattern")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.Property<int>("Format")
-                        .HasColumnType("integer");
-
-                    b.Property<bool>("IsDeleted")
-                        .HasColumnType("boolean");
-
-                    b.Property<string>("OutputPath")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
-
-                    b.Property<DateTime?>("StartedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<int>("Status")
-                        .HasColumnType("integer");
-
-                    b.Property<Guid>("TemplateId")
-                        .HasColumnType("uuid");
-
-                    b.Property<int>("TotalItems")
-                        .HasColumnType("integer");
-
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("UpdatedBy")
-                        .HasColumnType("text");
-
-                    b.Property<string>("ZipFilePath")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("EventId");
-
-                    b.HasIndex("Status");
-
-                    b.HasIndex("TemplateId");
-
-                    b.ToTable("ExportJobs");
-                });
-
-            modelBuilder.Entity("SKCheckin.Domain.Entities.ExportJobItem", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("CreatedBy")
-                        .HasColumnType("text");
-
-                    b.Property<DateTime?>("DeletedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("ErrorMessage")
-                        .HasMaxLength(2000)
-                        .HasColumnType("character varying(2000)");
-
-                    b.Property<Guid>("ExportJobId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("GuestId")
-                        .HasColumnType("uuid");
-
-                    b.Property<bool>("IsDeleted")
-                        .HasColumnType("boolean");
-
-                    b.Property<string>("OutputFileName")
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)");
-
-                    b.Property<string>("OutputFilePath")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
-
-                    b.Property<DateTime?>("ProcessedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<int>("Status")
-                        .HasColumnType("integer");
-
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("UpdatedBy")
-                        .HasColumnType("text");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ExportJobId");
-
-                    b.HasIndex("GuestId");
-
-                    b.ToTable("ExportJobItems");
-                });
-
             modelBuilder.Entity("SKCheckin.Domain.Entities.Gate", b =>
                 {
                     b.Property<Guid>("Id")
@@ -491,10 +425,15 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("CreatedBy")
-                        .HasColumnType("text");
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeletedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<Guid>("EventId")
                         .HasColumnType("uuid");
@@ -516,6 +455,12 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<int>("SortOrder")
                         .HasColumnType("integer");
 
@@ -526,7 +471,8 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("UpdatedBy")
-                        .HasColumnType("text");
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.HasKey("Id");
 
@@ -571,10 +517,15 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("CreatedBy")
-                        .HasColumnType("text");
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeletedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<string>("DisplayName")
                         .HasMaxLength(200)
@@ -632,9 +583,15 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<string>("SeatNumber")
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)");
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<int>("SlotCount")
                         .HasColumnType("integer");
@@ -651,7 +608,8 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("UpdatedBy")
-                        .HasColumnType("text");
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<string>("Zone")
                         .HasMaxLength(100)
@@ -661,10 +619,14 @@ namespace SKCheckin.Infrastructure.Data.Migrations
 
                     b.HasIndex("CheckinStatus");
 
+                    b.HasIndex("CheckinTime");
+
                     b.HasIndex("EventId");
 
                     b.HasIndex("QrToken")
                         .IsUnique();
+
+                    b.HasIndex("EventId", "CheckinStatus");
 
                     b.HasIndex("EventId", "GuestCode")
                         .IsUnique();
@@ -675,7 +637,7 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                     b.ToTable("Guests");
                 });
 
-            modelBuilder.Entity("SKCheckin.Domain.Entities.Template", b =>
+            modelBuilder.Entity("SKCheckin.Domain.Entities.GuestSeatAssignment", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -685,158 +647,58 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("CreatedBy")
-                        .HasColumnType("text");
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("Description")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
-
-                    b.Property<Guid?>("EventId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("FileName")
-                        .IsRequired()
+                    b.Property<string>("DeletedBy")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
-                    b.Property<string>("FilePath")
-                        .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid");
 
-                    b.Property<long>("FileSize")
-                        .HasColumnType("bigint");
-
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("boolean");
+                    b.Property<Guid>("GuestId")
+                        .HasColumnType("uuid");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
 
-                    b.Property<string>("OriginalFileName")
+                    b.Property<string>("SeatLabel")
                         .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
 
-                    b.Property<string>("PreviewImagePath")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
+                    b.Property<int>("SeatOrder")
+                        .HasColumnType("integer");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("UpdatedBy")
-                        .HasColumnType("text");
-
-                    b.Property<int>("Version")
-                        .HasColumnType("integer");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("EventId");
-
-                    b.ToTable("Templates");
-                });
-
-            modelBuilder.Entity("SKCheckin.Domain.Entities.TemplateMapping", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<int?>("Alignment")
-                        .HasColumnType("integer");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("CreatedBy")
-                        .HasColumnType("text");
-
-                    b.Property<string>("DefaultValue")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
-
-                    b.Property<DateTime?>("DeletedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("FieldKey")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
-
-                    b.Property<string>("FontColor")
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
-
-                    b.Property<string>("FontFamily")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
-
-                    b.Property<double?>("FontSize")
-                        .HasColumnType("double precision");
-
-                    b.Property<double?>("Height")
-                        .HasColumnType("double precision");
-
-                    b.Property<bool>("IsDeleted")
-                        .HasColumnType("boolean");
-
-                    b.Property<bool>("IsRequired")
-                        .HasColumnType("boolean");
-
-                    b.Property<string>("LayerName")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
-                    b.Property<int>("MappingMode")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("Notes")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
-
-                    b.Property<double?>("Opacity")
-                        .HasColumnType("double precision");
-
-                    b.Property<double?>("PositionX")
-                        .HasColumnType("double precision");
-
-                    b.Property<double?>("PositionY")
-                        .HasColumnType("double precision");
-
-                    b.Property<double?>("Rotation")
-                        .HasColumnType("double precision");
-
-                    b.Property<Guid>("TemplateId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("UpdatedBy")
-                        .HasColumnType("text");
-
-                    b.Property<double?>("Width")
-                        .HasColumnType("double precision");
-
-                    b.Property<int?>("ZIndex")
-                        .HasColumnType("integer");
-
                     b.HasKey("Id");
 
-                    b.HasIndex("TemplateId", "FieldKey")
-                        .IsUnique();
+                    b.HasIndex("GuestId");
 
-                    b.ToTable("TemplateMappings");
+                    b.HasIndex("EventId", "SeatLabel")
+                        .IsUnique()
+                        .HasDatabaseName("UX_GuestSeatAssignments_EventId_SeatLabel")
+                        .HasFilter("NOT \"IsDeleted\"");
+
+                    b.HasIndex("GuestId", "SeatOrder");
+
+                    b.ToTable("GuestSeatAssignments");
                 });
 
             modelBuilder.Entity("SKCheckin.Domain.Entities.User", b =>
@@ -849,10 +711,15 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("CreatedBy")
-                        .HasColumnType("text");
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeletedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<string>("Email")
                         .IsRequired()
@@ -867,10 +734,20 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<DateTime?>("InvitationExpiry")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("InvitationToken")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
                     b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsPasswordSet")
                         .HasColumnType("boolean");
 
                     b.Property<DateTime?>("LastLoginAt")
@@ -895,14 +772,27 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                     b.Property<DateTime?>("RefreshTokenExpiry")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("ResetPasswordExpiry")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ResetPasswordToken")
+                        .HasColumnType("text");
+
                     b.Property<int>("Role")
                         .HasColumnType("integer");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("UpdatedBy")
-                        .HasColumnType("text");
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<string>("Username")
                         .IsRequired()
@@ -914,6 +804,8 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                     b.HasIndex("Email")
                         .IsUnique();
 
+                    b.HasIndex("IsActive");
+
                     b.HasIndex("Username")
                         .IsUnique();
 
@@ -922,6 +814,11 @@ namespace SKCheckin.Infrastructure.Data.Migrations
 
             modelBuilder.Entity("SKCheckin.Domain.Entities.Checkin", b =>
                 {
+                    b.HasOne("SKCheckin.Domain.Entities.Device", "Device")
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("SKCheckin.Domain.Entities.Event", "Event")
                         .WithMany("Checkins")
                         .HasForeignKey("EventId")
@@ -938,6 +835,8 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                         .HasForeignKey("GuestId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.Navigation("Device");
+
                     b.Navigation("Event");
 
                     b.Navigation("Gate");
@@ -945,14 +844,14 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                     b.Navigation("Guest");
                 });
 
-            modelBuilder.Entity("SKCheckin.Domain.Entities.Event", b =>
+            modelBuilder.Entity("SKCheckin.Domain.Entities.Device", b =>
                 {
-                    b.HasOne("SKCheckin.Domain.Entities.Template", "DefaultTemplate")
+                    b.HasOne("SKCheckin.Domain.Entities.User", "LastUser")
                         .WithMany()
-                        .HasForeignKey("DefaultTemplateId")
+                        .HasForeignKey("LastUserId")
                         .OnDelete(DeleteBehavior.SetNull);
 
-                    b.Navigation("DefaultTemplate");
+                    b.Navigation("LastUser");
                 });
 
             modelBuilder.Entity("SKCheckin.Domain.Entities.EventUser", b =>
@@ -972,44 +871,6 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                     b.Navigation("Event");
 
                     b.Navigation("User");
-                });
-
-            modelBuilder.Entity("SKCheckin.Domain.Entities.ExportJob", b =>
-                {
-                    b.HasOne("SKCheckin.Domain.Entities.Event", "Event")
-                        .WithMany()
-                        .HasForeignKey("EventId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("SKCheckin.Domain.Entities.Template", "Template")
-                        .WithMany()
-                        .HasForeignKey("TemplateId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Event");
-
-                    b.Navigation("Template");
-                });
-
-            modelBuilder.Entity("SKCheckin.Domain.Entities.ExportJobItem", b =>
-                {
-                    b.HasOne("SKCheckin.Domain.Entities.ExportJob", "ExportJob")
-                        .WithMany("Items")
-                        .HasForeignKey("ExportJobId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("SKCheckin.Domain.Entities.Guest", "Guest")
-                        .WithMany()
-                        .HasForeignKey("GuestId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("ExportJob");
-
-                    b.Navigation("Guest");
                 });
 
             modelBuilder.Entity("SKCheckin.Domain.Entities.Gate", b =>
@@ -1034,25 +895,23 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                     b.Navigation("Event");
                 });
 
-            modelBuilder.Entity("SKCheckin.Domain.Entities.Template", b =>
+            modelBuilder.Entity("SKCheckin.Domain.Entities.GuestSeatAssignment", b =>
                 {
                     b.HasOne("SKCheckin.Domain.Entities.Event", "Event")
                         .WithMany()
                         .HasForeignKey("EventId")
-                        .OnDelete(DeleteBehavior.SetNull);
-
-                    b.Navigation("Event");
-                });
-
-            modelBuilder.Entity("SKCheckin.Domain.Entities.TemplateMapping", b =>
-                {
-                    b.HasOne("SKCheckin.Domain.Entities.Template", "Template")
-                        .WithMany("Mappings")
-                        .HasForeignKey("TemplateId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("Template");
+                    b.HasOne("SKCheckin.Domain.Entities.Guest", "Guest")
+                        .WithMany("SeatAssignments")
+                        .HasForeignKey("GuestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Event");
+
+                    b.Navigation("Guest");
                 });
 
             modelBuilder.Entity("SKCheckin.Domain.Entities.Event", b =>
@@ -1066,19 +925,11 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                     b.Navigation("Guests");
                 });
 
-            modelBuilder.Entity("SKCheckin.Domain.Entities.ExportJob", b =>
-                {
-                    b.Navigation("Items");
-                });
-
             modelBuilder.Entity("SKCheckin.Domain.Entities.Guest", b =>
                 {
                     b.Navigation("Checkins");
-                });
 
-            modelBuilder.Entity("SKCheckin.Domain.Entities.Template", b =>
-                {
-                    b.Navigation("Mappings");
+                    b.Navigation("SeatAssignments");
                 });
 #pragma warning restore 612, 618
         }

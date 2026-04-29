@@ -1,0 +1,261 @@
+@{
+    ViewData["Title"] = "Nhật ký hoạt động";
+}
+
+<div class="space-y-4">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <h2 class="text-xl font-bold text-slate-800">Nhật ký hoạt động</h2>
+            <p id="totalInfo" class="text-sm text-slate-500 mt-0.5"></p>
+        </div>
+        <button id="exportCsvBtn" class="inline-flex items-center gap-2 px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition text-sm font-medium" title="Tải nhật ký (đã lọc) ra CSV">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            Xuất CSV
+        </button>
+    </div>
+
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+        <div class="flex flex-col sm:flex-row gap-3 flex-wrap">
+            <select id="actionFilter" class="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-[#bea680] outline-none">
+                <option value="">Tất cả hành động</option>
+                <option value="Login">Đăng nhập</option>
+                <option value="CreateGuest">Tạo khách</option>
+                <option value="UpdateGuest">Sửa khách</option>
+                <option value="DeleteGuest">Xóa khách</option>
+                <option value="UpdateSeat">Xếp ghế</option>
+                <option value="Checkin">Check-in</option>
+            </select>
+            <input type="text" id="searchInput" placeholder="Tìm theo người dùng..."
+                   class="flex-1 min-w-[200px] px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-[#bea680] focus:border-[#bea680] outline-none" />
+            <input type="text" id="dateFrom" placeholder="Từ..." class="w-36 px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+            <input type="text" id="dateTo" placeholder="Đến..." class="w-36 px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+            <div class="inline-flex rounded-lg border border-slate-200 overflow-hidden text-xs">
+                <button type="button" data-quick="today" class="px-2.5 py-2 hover:bg-slate-50">Hôm nay</button>
+                <button type="button" data-quick="7d" class="px-2.5 py-2 hover:bg-slate-50 border-l border-slate-200">7 ngày</button>
+                <button type="button" data-quick="30d" class="px-2.5 py-2 hover:bg-slate-50 border-l border-slate-200">30 ngày</button>
+            </div>
+            <button type="button" id="sortToggle" class="px-3 py-2 text-xs text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50" title="Đảo thứ tự thời gian">
+                <span id="sortLabel">Mới nhất ↓</span>
+            </button>
+            <button type="button" id="clearFilters" class="px-3 py-2 text-xs text-slate-500 hover:text-slate-700 underline">Xoá lọc</button>
+        </div>
+        <div class="mt-3 flex items-center gap-2 flex-wrap">
+            <span class="text-xs text-slate-400">Lọc lưu:</span>
+            <div id="savedFilterChips" class="flex flex-wrap gap-1.5"></div>
+            <button type="button" id="saveCurrentFilter" class="ml-auto text-xs text-[#bea680] hover:underline">+ Lưu bộ lọc hiện tại</button>
+        </div>
+    </div>
+
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto max-h-[calc(100vh-280px)] overflow-y-auto">
+            <table class="w-full text-sm">
+                <thead class="bg-slate-50 text-slate-500 text-xs uppercase sticky top-0 z-10 shadow-sm">
+                    <tr>
+                        <th class="px-4 py-3 text-left font-medium bg-slate-50">Thời gian</th>
+                        <th class="px-4 py-3 text-left font-medium bg-slate-50">Người dùng</th>
+                        <th class="px-4 py-3 text-left font-medium bg-slate-50">Hành động</th>
+                        <th class="px-4 py-3 text-left font-medium bg-slate-50">Sự kiện</th>
+                        <th class="px-4 py-3 text-left font-medium bg-slate-50">Chi tiết</th>
+                        <th class="px-4 py-3 text-left font-medium bg-slate-50">IP</th>
+                    </tr>
+                </thead>
+                <tbody id="tableBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+        </div>
+        <div id="pagination" class="px-4 py-3 border-t border-slate-100 flex items-center justify-between hidden">
+            <span id="pageInfo" class="text-sm text-slate-500"></span>
+            <div id="pageLinks" class="flex gap-1"></div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script csp-nonce>
+    let currentPage = 1;
+    const esc = s => { const d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; };
+    const actionClass = { Login: 'bg-blue-100 text-blue-700', CreateGuest: 'bg-green-100 text-green-700', UpdateGuest: 'bg-amber-100 text-amber-700', UpdateSeat: 'bg-amber-100 text-amber-700', DeleteGuest: 'bg-red-100 text-red-700', Checkin: 'bg-purple-100 text-purple-700' };
+
+    const searchInput = document.getElementById('searchInput');
+    const actionFilter = document.getElementById('actionFilter');
+
+    let debounceTimer;
+    searchInput.addEventListener('input', () => { clearTimeout(debounceTimer); debounceTimer = setTimeout(() => { currentPage = 1; loadData(); }, 300); });
+    actionFilter.addEventListener('change', () => { currentPage = 1; loadData(); });
+
+    async function loadData() {
+        const params = new URLSearchParams({ page: currentPage, pageSize: 50 });
+        const action = actionFilter.value;
+        const userName = searchInput.value.trim();
+        const from = document.getElementById('dateFrom')._flatpickr?.selectedDates[0];
+        const to = document.getElementById('dateTo')._flatpickr?.selectedDates[0];
+        if (action) params.set('actionType', action);
+        if (userName) params.set('userName', userName);
+        if (from) params.set('fromDate', from.toISOString());
+        if (to) params.set('toDate', to.toISOString());
+
+        const tbody = document.getElementById('tableBody');
+        renderSkeletonRows(tbody, { rows: 8, cols: 6 });
+
+        let json;
+        try {
+            const res = await fetch('/api/audit?' + params);
+            json = await res.json();
+        } catch (e) {
+            tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-12 text-center">
+                <div class="text-red-500 mb-2">Không tải được nhật ký</div>
+                <button class="text-sm text-[#bea680] underline" onclick="loadData()">Thử lại</button>
+            </td></tr>`;
+            return;
+        }
+        document.getElementById('totalInfo').textContent = `${json.totalCount} bản ghi`;
+
+        if (!json.data || json.data.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-12 text-center text-slate-400">Không có bản ghi.</td></tr>`;
+            document.getElementById('pagination').classList.add('hidden');
+            return;
+        }
+
+        tbody.innerHTML = Array.from(json.data).map(log => {
+            const badge = actionClass[log.action] || 'bg-slate-100 text-slate-600';
+            return `<tr class="hover:bg-slate-50">
+                <td class="px-4 py-3 text-slate-500 whitespace-nowrap text-xs">${esc(log.timestamp)}</td>
+                <td class="px-4 py-3 font-medium text-slate-800 whitespace-nowrap">${esc(log.userName)}</td>
+                <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs font-medium ${badge}">${esc(log.actionName)}</span></td>
+                <td class="px-4 py-3 text-slate-600 text-sm">${esc(log.eventName)}</td>
+                <td class="px-4 py-3 text-slate-700 text-sm max-w-[300px] truncate">${esc(log.detail)}</td>
+                <td class="px-4 py-3 text-slate-400 text-xs font-mono">${esc(log.ipAddress)}</td>
+            </tr>`;
+        }).join('');
+
+        const pg = document.getElementById('pagination');
+        if (json.totalPages > 1) {
+            pg.classList.remove('hidden');
+            document.getElementById('pageInfo').textContent = `Trang ${json.page} / ${json.totalPages}`;
+            const links = document.getElementById('pageLinks');
+            links.innerHTML = '';
+            for (let i = Math.max(1, json.page - 3); i <= Math.min(json.totalPages, json.page + 3); i++) {
+                const btn = document.createElement('button');
+                btn.textContent = i;
+                btn.className = `px-3 py-1 text-sm rounded border border-slate-200 ${i === json.page ? 'bg-[#bea680] text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`;
+                btn.onclick = () => { currentPage = i; loadData(); };
+                links.appendChild(btn);
+            }
+        } else {
+            pg.classList.add('hidden');
+        }
+    }
+
+    loadData();
+
+    // Sort toggle — reverses the already-loaded rows in place (server returns desc by default).
+    // Date-range filter still applies server-side; this just flips display order per page.
+    let sortAsc = false;
+    document.getElementById('sortToggle')?.addEventListener('click', () => {
+        sortAsc = !sortAsc;
+        document.getElementById('sortLabel').textContent = sortAsc ? 'Cũ nhất ↑' : 'Mới nhất ↓';
+        const tbody = document.getElementById('tableBody');
+        const rows = Array.from(tbody.children);
+        rows.reverse();
+        tbody.innerHTML = '';
+        rows.forEach(r => tbody.appendChild(r));
+    });
+
+    // Saved filters (localStorage) — shared global, not per-event.
+    const savedKey = 'audit-filters';
+    function getFilterState() {
+        const from = document.getElementById('dateFrom')._flatpickr?.selectedDates[0];
+        const to = document.getElementById('dateTo')._flatpickr?.selectedDates[0];
+        return {
+            action: actionFilter.value,
+            user: searchInput.value.trim(),
+            fromDate: from ? from.toISOString() : null,
+            toDate: to ? to.toISOString() : null
+        };
+    }
+    function loadSaved() { try { return JSON.parse(localStorage.getItem(savedKey) || '[]'); } catch { return []; } }
+    function renderChips() {
+        const c = document.getElementById('savedFilterChips');
+        const s = loadSaved();
+        c.innerHTML = s.length === 0
+            ? '<span class="text-xs text-slate-300">(chưa có)</span>'
+            : s.map((f, i) => `
+                <span class="inline-flex items-center gap-1 px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded text-xs cursor-pointer" data-saved-idx="${i}">
+                    <span>${f.name}</span>
+                    <button class="text-slate-400 hover:text-red-600" data-saved-del="${i}">×</button>
+                </span>`).join('');
+    }
+    document.getElementById('saveCurrentFilter').addEventListener('click', () => {
+        const state = getFilterState();
+        if (!state.action && !state.user && !state.fromDate && !state.toDate) {
+            showToast('Chưa có filter nào để lưu', 'info'); return;
+        }
+        const name = prompt('Tên bộ lọc:');
+        if (!name) return;
+        const s = loadSaved();
+        s.push({ name, ...state });
+        localStorage.setItem(savedKey, JSON.stringify(s));
+        renderChips();
+        showToast('Đã lưu bộ lọc', 'success');
+    });
+    document.getElementById('savedFilterChips').addEventListener('click', (e) => {
+        const del = e.target.closest('[data-saved-del]');
+        if (del) {
+            e.stopPropagation();
+            const s = loadSaved(); s.splice(parseInt(del.dataset.savedDel), 1);
+            localStorage.setItem(savedKey, JSON.stringify(s));
+            renderChips(); return;
+        }
+        const chip = e.target.closest('[data-saved-idx]');
+        if (!chip) return;
+        const f = loadSaved()[parseInt(chip.dataset.savedIdx)];
+        if (!f) return;
+        actionFilter.value = f.action || '';
+        searchInput.value = f.user || '';
+        const fromFp = document.getElementById('dateFrom')._flatpickr;
+        const toFp = document.getElementById('dateTo')._flatpickr;
+        if (f.fromDate && fromFp) fromFp.setDate(new Date(f.fromDate), false); else fromFp?.clear(false);
+        if (f.toDate && toFp) toFp.setDate(new Date(f.toDate), false); else toFp?.clear(false);
+        currentPage = 1;
+        loadData();
+    });
+    renderChips();
+
+    // Clear filters
+    document.getElementById('clearFilters').addEventListener('click', () => {
+        actionFilter.value = '';
+        searchInput.value = '';
+        document.getElementById('dateFrom')._flatpickr?.clear();
+        document.getElementById('dateTo')._flatpickr?.clear();
+        currentPage = 1;
+        loadData();
+    });
+
+    document.getElementById('exportCsvBtn')?.addEventListener('click', () => {
+        const params = new URLSearchParams();
+        const action = actionFilter.value;
+        const userName = searchInput.value.trim();
+        const from = document.getElementById('dateFrom')._flatpickr?.selectedDates[0];
+        const to = document.getElementById('dateTo')._flatpickr?.selectedDates[0];
+        if (action) params.set('actionType', action);
+        if (userName) params.set('userName', userName);
+        if (from) params.set('fromDate', from.toISOString());
+        if (to) params.set('toDate', to.toISOString());
+        window.location.href = '/api/audit/export?' + params;
+    });
+
+    // Date pickers + quick-range buttons
+    flatpickr('#dateFrom', { dateFormat: 'd/m/Y', locale: { firstDayOfWeek: 1 }, onChange: () => { currentPage = 1; loadData(); } });
+    flatpickr('#dateTo', { dateFormat: 'd/m/Y', locale: { firstDayOfWeek: 1 }, onChange: () => { currentPage = 1; loadData(); } });
+    document.querySelectorAll('[data-quick]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const now = new Date();
+            const from = new Date(now);
+            if (btn.dataset.quick === 'today') from.setHours(0, 0, 0, 0);
+            else if (btn.dataset.quick === '7d') from.setDate(now.getDate() - 7);
+            else if (btn.dataset.quick === '30d') from.setDate(now.getDate() - 30);
+            document.getElementById('dateFrom')._flatpickr.setDate(from);
+            document.getElementById('dateTo')._flatpickr.setDate(now);
+        });
+    });
+</script>
+}

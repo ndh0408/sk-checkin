@@ -7,22 +7,19 @@ namespace SKCheckin.Infrastructure.Services;
 
 public class QrCodeService : IQrCodeService
 {
-    // QR tokens valid for 30 days by default
-    private const int DefaultTokenMaxAgeSeconds = 30 * 24 * 3600;
-
     /// <summary>
-    /// Generate HMAC-signed QR token: eventId|guestId|invitationCode|timestamp|signature
+    /// Generate HMAC-signed QR token: eventId|guestId|invitationCode|signature
+    /// No expiration - QR codes are permanent and tied to the guest forever.
     /// </summary>
     public string GenerateQrToken(Guid eventId, Guid guestId, string invitationCode, string qrSecret)
     {
-        var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        var payload = $"{eventId}|{guestId}|{invitationCode}|{timestamp}";
+        var payload = $"{eventId}|{guestId}|{invitationCode}";
         var signature = ComputeHmac(payload, qrSecret);
         return $"{payload}|{signature}";
     }
 
     /// <summary>
-    /// Verify QR token signature, extract data, and check token age
+    /// Verify QR token signature and extract data. No expiration check.
     /// </summary>
     public bool VerifyQrToken(string qrData, string qrSecret, out Guid eventId, out Guid guestId, out string invitationCode)
     {
@@ -33,24 +30,37 @@ public class QrCodeService : IQrCodeService
         if (string.IsNullOrWhiteSpace(qrData)) return false;
 
         var parts = qrData.Split('|');
-        if (parts.Length != 5) return false;
+        // Support both old format (5 parts with timestamp) and new format (4 parts without)
+        if (parts.Length == 5)
+        {
+            // Old format: eventId|guestId|invitationCode|timestamp|signature
+            if (!Guid.TryParse(parts[0], out eventId)) return false;
+            if (!Guid.TryParse(parts[1], out guestId)) return false;
+            invitationCode = parts[2];
 
-        if (!Guid.TryParse(parts[0], out eventId)) return false;
-        if (!Guid.TryParse(parts[1], out guestId)) return false;
-        invitationCode = parts[2];
+            var payload = $"{parts[0]}|{parts[1]}|{parts[2]}|{parts[3]}";
+            var expectedSignature = ComputeHmac(payload, qrSecret);
+            return CryptographicOperations.FixedTimeEquals(
+                Encoding.UTF8.GetBytes(parts[4]),
+                Encoding.UTF8.GetBytes(expectedSignature)
+            );
+        }
+        else if (parts.Length == 4)
+        {
+            // New format: eventId|guestId|invitationCode|signature
+            if (!Guid.TryParse(parts[0], out eventId)) return false;
+            if (!Guid.TryParse(parts[1], out guestId)) return false;
+            invitationCode = parts[2];
 
-        // Validate timestamp / token age
-        if (!long.TryParse(parts[3], out var timestamp)) return false;
-        var tokenAge = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - timestamp;
-        if (tokenAge < 0 || tokenAge > DefaultTokenMaxAgeSeconds) return false;
+            var payload = $"{parts[0]}|{parts[1]}|{parts[2]}";
+            var expectedSignature = ComputeHmac(payload, qrSecret);
+            return CryptographicOperations.FixedTimeEquals(
+                Encoding.UTF8.GetBytes(parts[3]),
+                Encoding.UTF8.GetBytes(expectedSignature)
+            );
+        }
 
-        var payload = $"{parts[0]}|{parts[1]}|{parts[2]}|{parts[3]}";
-        var expectedSignature = ComputeHmac(payload, qrSecret);
-
-        return CryptographicOperations.FixedTimeEquals(
-            Encoding.UTF8.GetBytes(parts[4]),
-            Encoding.UTF8.GetBytes(expectedSignature)
-        );
+        return false;
     }
 
     /// <summary>

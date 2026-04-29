@@ -1,0 +1,55 @@
+flowchart TD
+    SA(["SuperAdmin"]) --> B["Tạo Tổ chức"]
+    B --> C["Tạo tài khoản OrgOwner"]
+
+    C --> D(["OrgOwner đăng nhập"])
+    D --> E["Tạo Sự kiện"]
+    E --> F["Phân quyền nhân viên"]
+    E --> G["Tạo cổng check-in"]
+
+    F & G --> H{"Nhập khách mời"}
+
+    H --> H1["Nhập thủ công"]
+    H --> H2["Upload Excel / CSV"]
+
+    H2 --> H3["Chọn cột tương ứng"]
+    H3 --> H4{"Validate từng dòng"}
+    H4 -->|"Lỗi"| H5["Báo lỗi - Bỏ qua"]
+    H4 -->|"Hợp lệ"| I
+
+    H1 --> I["Hệ thống sinh QR code cho từng khách"]
+
+    I --> J{"Phát QR cho khách"}
+    J --> J1["Gửi Email"]
+    J --> J2["In giấy mời"]
+    J --> J3["Gửi Zalo / Messenger"]
+    J --> J4["Xuất Badge theo mẫu"]
+
+    J1 & J2 & J3 & J4 --> K
+
+    K(["Ngày diễn ra sự kiện"])
+
+    K --> L["Khách xuất trình QR"]
+    L --> M["Staff quét QR bằng thiết bị"]
+    M --> N{"Hệ thống kiểm tra"}
+
+    N -->|"Hợp lệ"| P["Cho vào - Hiển thị thông tin khách"]
+    N -->|"Đã vào rồi"| Q["Cảnh báo - Tuỳ chính sách"]
+    N -->|"Không hợp lệ"| R["Từ chối - QR sai / hết hạn"]
+
+    P & Q & R --> S["Cập nhật Dashboard real-time"]
+
+    S --> T["BTC theo dõi số lượng và thống kê"]
+
+    T --> U{"Sự kiện kết thúc?"}
+    U -->|"Còn tiếp"| L
+    U -->|"Kết thúc"| V
+
+    V(["Sau sự kiện"])
+    V --> W["Xem báo cáo"]
+    V --> X["Xuất Excel lưu trữ"]
+    V --> Y["Xuất chứng chỉ / Badge"]
+
+    Y --> Z["Chọn mẫu Template và danh sách khách"]
+    Z --> AA["Hệ thống tự điền thông tin"]
+    AA --> AB["Download ZIP - PNG / JPG / PDF"]

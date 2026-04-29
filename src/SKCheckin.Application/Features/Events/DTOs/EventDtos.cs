@@ -4,29 +4,28 @@ namespace SKCheckin.Application.Features.Events.DTOs;
 
 public record EventDto(
     Guid Id, string EventCode, string EventName, string? Description,
-    DateTime EventDate, DateTime? EventEndDate, string? Venue, string? VenueAddress,
-    EventStatus Status, Guid? DefaultTemplateId,
+    DateTime EventDate, DateTime? EventEndDate, string? Venue,
+    EventStatus Status,
     int TotalGuestCount, int TotalSlotCount,
-    int MaxCheckinPerGuest, bool AllowMultipleCheckin,
     DateTime? CheckinStartTime, DateTime? CheckinEndTime,
-    DateTime CreatedAt, string? CreatedBy
+    DateTime CreatedAt, string? CreatedBy,
+    string? BackgroundImageUrl = null
 );
 
 public record CreateEventRequest(
     string EventName, string? Description,
     DateTime EventDate, DateTime? EventEndDate,
-    string? Venue, string? VenueAddress,
-    int MaxCheckinPerGuest = 1, bool AllowMultipleCheckin = false
+    string? Venue,
+    DateTime? CheckinStartTime = null, DateTime? CheckinEndTime = null
 );
 
 public record UpdateEventRequest(
     string EventName, string? Description,
     DateTime EventDate, DateTime? EventEndDate,
-    string? Venue, string? VenueAddress,
+    string? Venue,
     EventStatus? Status,
-    Guid? DefaultTemplateId,
-    int MaxCheckinPerGuest = 1, bool AllowMultipleCheckin = false,
-    DateTime? CheckinStartTime = null, DateTime? CheckinEndTime = null
+    DateTime? CheckinStartTime = null, DateTime? CheckinEndTime = null,
+    string? BackgroundImageUrl = null
 );
 
 public record EventSummaryDto(

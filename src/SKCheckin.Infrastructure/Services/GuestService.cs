@@ -1,6 +1,4 @@
-using ClosedXML.Excel;
-using CsvHelper;
-using CsvHelper.Configuration;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using SKCheckin.Application.Common;
 using SKCheckin.Application.Contracts.Services;
@@ -9,7 +7,8 @@ using SKCheckin.Application.Features.Guests.DTOs;
 using SKCheckin.Domain.Entities;
 using SKCheckin.Domain.Enums;
 using SKCheckin.Domain.Interfaces;
-using System.Globalization;
+using static SKCheckin.Application.Common.BusinessRules;
+using static SKCheckin.Application.Common.Msg;
 
 namespace SKCheckin.Infrastructure.Services;
 
@@ -18,305 +17,679 @@ public class GuestService : IGuestService
     private readonly IUnitOfWork _uow;
     private readonly IQrCodeService _qrService;
     private readonly ICurrentUserService _currentUser;
+    private readonly IEventAuthorizationService _eventAuth;
     private readonly ILogger<GuestService> _logger;
 
-    public GuestService(IUnitOfWork uow, IQrCodeService qrService, ICurrentUserService currentUser, ILogger<GuestService> logger)
+    public GuestService(IUnitOfWork uow, IQrCodeService qrService, ICurrentUserService currentUser, IEventAuthorizationService eventAuth, ILogger<GuestService> logger)
     {
         _uow = uow;
         _qrService = qrService;
         _currentUser = currentUser;
+        _eventAuth = eventAuth;
         _logger = logger;
     }
 
-    public async Task<PagedResult<GuestDto>> GetByEventAsync(Guid eventId, int page = 1, int pageSize = 20, string? search = null, string? group = null, string? status = null)
+    public async Task<PagedResult<GuestDto>> GetByEventAsync(
+        Guid eventId, int page = 1, int pageSize = 20,
+        string? search = null, string? group = null, string? status = null,
+        string? sortBy = null, bool sortDesc = false,
+        DateTime? checkinFrom = null, DateTime? checkinTo = null)
     {
-        var (items, total) = await _uow.Guests.GetByEventIdAsync(eventId, page, pageSize, search, group, status);
-        var dtos = items.Select(MapToDto).ToList();
+        if (!await _eventAuth.CanAccessEventAsync(eventId))
+            return PagedResult<GuestDto>.Ok(new List<GuestDto>(), 0, page, pageSize);
+
+        var (items, total) = await _uow.Guests.GetListByEventIdAsync(eventId, page, pageSize, search, group, status, sortBy, sortDesc, checkinFrom, checkinTo);
+        var dtos = items.Select(MapListItemToDto).ToList();
         return PagedResult<GuestDto>.Ok(dtos, total, page, pageSize);
+    }
+
+    public async Task<Result<int>> BulkUpdateGroupAsync(Guid eventId, List<Guid> guestIds, string? newGroup)
+    {
+        if (guestIds == null || guestIds.Count == 0)
+            return Result<int>.Fail(NoBulkSelection);
+        if (guestIds.Count > MaxBulkOperationSize)
+            return Result<int>.Fail($"Tối đa {MaxBulkOperationSize} khách mỗi lần.");
+        if (!await _eventAuth.CanAccessEventAsync(eventId))
+            return Result<int>.Fail(NoPermission);
+
+        var cleanGroup = string.IsNullOrWhiteSpace(newGroup) ? null : newGroup.Trim();
+
+        var affected = 0;
+        await _uow.ExecuteInTransactionWithRetryAsync(async () =>
+        {
+            affected = await _uow.Guests.ReadOnlyQuery()
+                .Where(g => g.EventId == eventId && guestIds.Contains(g.Id))
+                .ExecuteUpdateAsync(s => s.SetProperty(g => g.GuestGroup, _ => cleanGroup));
+
+            var ev = await _uow.Events.GetByIdAsync(eventId);
+            await _uow.AuditLogs.LogAsync(new AuditLog
+            {
+                UserId = _currentUser.UserId,
+                UserName = _currentUser.UserName,
+                Action = "BulkUpdateGroup",
+                EntityType = "Guest",
+                EntityId = eventId.ToString(),
+                EventId = eventId,
+                EventName = ev?.EventName,
+                Detail = $"Đổi nhóm {affected} khách thành \"{cleanGroup ?? "(không nhóm)"}\"",
+                IpAddress = _currentUser.IpAddress
+            });
+        });
+
+        return Result<int>.Ok(affected, $"Đã đổi nhóm cho {affected} khách.");
     }
 
     public async Task<Result<GuestDto>> GetByIdAsync(Guid id)
     {
         var g = await _uow.Guests.GetByIdAsync(id);
-        if (g == null) return Result<GuestDto>.Fail("Guest not found.");
+        if (g == null) return Result<GuestDto>.Fail(GuestNotFound);
+        if (!await _eventAuth.CanAccessEventAsync(g.EventId))
+            return Result<GuestDto>.Fail(NoPermission);
         return Result<GuestDto>.Ok(MapToDto(g));
     }
 
     public async Task<Result<GuestDto>> CreateAsync(CreateGuestRequest request)
     {
+        if (request.SlotCount < 1)
+            return Result<GuestDto>.Fail(SlotCountMinimum);
+        if (!await _eventAuth.CanAccessEventAsync(request.EventId))
+            return Result<GuestDto>.Fail(NoPermission);
+
+        var seatValidation = ValidateSeatLabels(request.SeatNumber, request.SlotCount);
+        if (!seatValidation.Success)
+            return Result<GuestDto>.Fail(seatValidation.Message!);
+        var seatLabels = seatValidation.Data!;
+
         var ev = await _uow.Events.GetByIdAsync(request.EventId);
-        if (ev == null) return Result<GuestDto>.Fail("Event not found.");
+        if (ev == null) return Result<GuestDto>.Fail(EventNotFound);
+        if (ev.Status is EventStatus.Completed or EventStatus.Cancelled)
+            return Result<GuestDto>.Fail(EventClosedForGuests);
 
         var guestCode = $"G-{Guid.NewGuid().ToString("N")[..8].ToUpper()}";
         var invitationCode = $"INV-{Guid.NewGuid().ToString("N")[..8].ToUpper()}";
         var guestId = Guid.NewGuid();
 
-        var guest = new Guest
+        Guest? createdGuest = null;
+        try
         {
-            Id = guestId,
-            EventId = request.EventId,
-            GuestCode = guestCode,
-            FullName = request.FullName,
-            DisplayName = request.DisplayName,
-            Email = request.Email,
-            Phone = request.Phone,
-            Company = request.Company,
-            Position = request.Position,
-            GuestGroup = request.GuestGroup,
-            TicketType = request.TicketType,
-            SlotCount = request.SlotCount,
-            CompanionCount = request.CompanionCount,
-            TableNumber = request.TableNumber,
-            SeatNumber = request.SeatNumber,
-            Zone = request.Zone,
-            Notes = request.Notes,
-            IsVip = request.IsVip,
-            InvitationCode = invitationCode,
-            QrToken = _qrService.GenerateQrToken(request.EventId, guestId, invitationCode, ev.QrSecret),
-            QrGeneratedAt = DateTime.UtcNow,
-            CreatedBy = _currentUser.UserName
-        };
+            await _uow.ExecuteInTransactionWithRetryAsync(async () =>
+            {
+                var evRetry = await _uow.Events.GetByIdAsync(request.EventId)
+                    ?? throw new InvalidOperationException(EventNotFound);
 
-        await _uow.Guests.AddAsync(guest);
+                createdGuest = new Guest
+                {
+                    Id = guestId,
+                    EventId = request.EventId,
+                    GuestCode = guestCode,
+                    FullName = request.FullName.Trim(),
+                    GuestGroup = string.IsNullOrWhiteSpace(request.GuestGroup) ? null : request.GuestGroup.Trim(),
+                    SlotCount = request.SlotCount,
+                    Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
+                    InvitationCode = invitationCode,
+                    QrToken = _qrService.GenerateQrToken(request.EventId, guestId, invitationCode, evRetry.QrSecret),
+                    QrGeneratedAt = DateTime.UtcNow,
+                    SeatNumber = SeatAssignmentHelper.NormalizeSeatString(seatLabels)
+                };
 
-        ev.TotalGuestCount++;
-        ev.TotalSlotCount += guest.SlotCount;
-        await _uow.Events.UpdateAsync(ev);
-        await _uow.SaveChangesAsync();
+                await _uow.Guests.AddAsync(createdGuest);
+                await ApplySeatAssignmentsAsync(createdGuest, seatLabels);
 
-        return Result<GuestDto>.Ok(MapToDto(guest));
+                evRetry.IncrementGuestCount(createdGuest.SlotCount);
+                await _uow.Events.UpdateAsync(evRetry);
+
+                await _uow.AuditLogs.LogAsync(new AuditLog
+                {
+                    UserId = _currentUser.UserId,
+                    UserName = _currentUser.UserName,
+                    Action = "CreateGuest",
+                    EntityType = "Guest",
+                    EntityId = createdGuest.Id.ToString(),
+                    EventId = evRetry.Id,
+                    EventName = evRetry.EventName,
+                    Detail = $"Thêm khách \"{createdGuest.FullName}\" ({createdGuest.SlotCount} vé)",
+                    IpAddress = _currentUser.IpAddress
+                });
+            });
+        }
+        catch (InvalidOperationException ex) when (TryFormatSeatConflict(ex, out var message))
+        {
+            return Result<GuestDto>.Fail(message);
+        }
+        catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+        {
+            return Result<GuestDto>.Fail("Một hoặc nhiều ghế đã được gán cho khách khác.");
+        }
+
+        return Result<GuestDto>.Ok(MapToDto(createdGuest!));
     }
 
     public async Task<Result<GuestDto>> UpdateAsync(Guid id, UpdateGuestRequest request)
     {
+        if (request.SlotCount < 1)
+            return Result<GuestDto>.Fail(SlotCountMinimum);
+
         var guest = await _uow.Guests.GetByIdAsync(id);
-        if (guest == null) return Result<GuestDto>.Fail("Guest not found.");
+        if (guest == null) return Result<GuestDto>.Fail(GuestNotFound);
+        if (!await _eventAuth.CanAccessEventAsync(guest.EventId))
+            return Result<GuestDto>.Fail(NoPermission);
 
-        guest.FullName = request.FullName;
-        guest.DisplayName = request.DisplayName;
-        guest.Email = request.Email;
-        guest.Phone = request.Phone;
-        guest.Company = request.Company;
-        guest.Position = request.Position;
-        guest.GuestGroup = request.GuestGroup;
-        guest.TicketType = request.TicketType;
-        guest.SlotCount = request.SlotCount;
-        guest.CompanionCount = request.CompanionCount;
-        guest.TableNumber = request.TableNumber;
-        guest.SeatNumber = request.SeatNumber;
-        guest.Zone = request.Zone;
-        guest.Notes = request.Notes;
-        guest.IsVip = request.IsVip;
-        guest.UpdatedBy = _currentUser.UserName;
+        var seatValidation = ValidateSeatLabels(request.SeatNumber, request.SlotCount);
+        if (!seatValidation.Success)
+            return Result<GuestDto>.Fail(seatValidation.Message!);
+        var seatLabels = seatValidation.Data!;
 
-        await _uow.Guests.UpdateAsync(guest);
-        await _uow.SaveChangesAsync();
+        Guest? updatedGuest = null;
+        try
+        {
+            await _uow.ExecuteInTransactionWithRetryAsync(async () =>
+            {
+                updatedGuest = await _uow.Guests.GetByIdAsync(id)
+                    ?? throw new InvalidOperationException(GuestNotFound);
 
-        return Result<GuestDto>.Ok(MapToDto(guest));
+                if (updatedGuest.CheckinStatus == CheckinStatus.CheckedIn && request.SlotCount != updatedGuest.SlotCount)
+                    throw new InvalidOperationException(SlotChangeAfterCheckin);
+
+                var oldSlotCount = updatedGuest.SlotCount;
+                var eventId = updatedGuest.EventId;
+
+                updatedGuest.FullName = request.FullName.Trim();
+                updatedGuest.GuestGroup = string.IsNullOrWhiteSpace(request.GuestGroup) ? null : request.GuestGroup.Trim();
+                updatedGuest.SlotCount = request.SlotCount;
+                updatedGuest.Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim();
+                updatedGuest.SeatNumber = SeatAssignmentHelper.NormalizeSeatString(seatLabels);
+                await ApplySeatAssignmentsAsync(updatedGuest, seatLabels);
+                await _uow.Guests.UpdateAsync(updatedGuest);
+
+                var slotDelta = request.SlotCount - oldSlotCount;
+                var ev2 = await _uow.Events.GetByIdAsync(eventId);
+                if (ev2 != null && slotDelta != 0)
+                {
+                    ev2.TotalSlotCount = Math.Max(0, ev2.TotalSlotCount + slotDelta);
+                    await _uow.Events.UpdateAsync(ev2);
+                }
+
+                await _uow.AuditLogs.LogAsync(new AuditLog
+                {
+                    UserId = _currentUser.UserId,
+                    UserName = _currentUser.UserName,
+                    Action = "UpdateGuest",
+                    EntityType = "Guest",
+                    EntityId = updatedGuest.Id.ToString(),
+                    EventId = eventId,
+                    EventName = ev2?.EventName,
+                    Detail = $"Sửa khách \"{updatedGuest.FullName}\" ({updatedGuest.SlotCount} vé)",
+                    IpAddress = _currentUser.IpAddress
+                });
+            });
+        }
+        catch (InvalidOperationException ex) when (ex.Message == SlotChangeAfterCheckin)
+        {
+            return Result<GuestDto>.Fail(SlotChangeAfterCheckin);
+        }
+        catch (InvalidOperationException ex) when (TryFormatSeatConflict(ex, out var message))
+        {
+            return Result<GuestDto>.Fail(message);
+        }
+        catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+        {
+            return Result<GuestDto>.Fail("Một hoặc nhiều ghế đã được gán cho khách khác.");
+        }
+
+        return Result<GuestDto>.Ok(MapToDto(updatedGuest!));
     }
 
     public async Task<Result> DeleteAsync(Guid id)
     {
         var guest = await _uow.Guests.GetByIdAsync(id);
-        if (guest == null) return Result.Fail("Guest not found.");
+        if (guest == null) return Result.Fail(GuestNotFound);
+        if (!await _eventAuth.CanAccessEventAsync(guest.EventId))
+            return Result.Fail(NoPermission);
 
-        var ev = await _uow.Events.GetByIdAsync(guest.EventId);
-        if (ev != null)
+        var eventId = guest.EventId;
+        var slotCount = guest.SlotCount;
+        var fullName = guest.FullName;
+
+        await _uow.ExecuteInTransactionWithRetryAsync(async () =>
         {
-            ev.TotalGuestCount = Math.Max(0, ev.TotalGuestCount - 1);
-            ev.TotalSlotCount = Math.Max(0, ev.TotalSlotCount - guest.SlotCount);
-            await _uow.Events.UpdateAsync(ev);
-        }
-
-        await _uow.Guests.SoftDeleteAsync(id);
-        await _uow.SaveChangesAsync();
-        return Result.Ok("Guest deleted.");
-    }
-
-    public async Task<Result<GuestImportResult>> ImportFromFileAsync(Guid eventId, Stream fileStream, string fileName, Dictionary<string, string>? columnMappings = null)
-    {
-        var ev = await _uow.Events.GetByIdAsync(eventId);
-        if (ev == null) return Result<GuestImportResult>.Fail("Event not found.");
-
-        var errors = new List<ImportError>();
-        var guests = new List<Guest>();
-        var ext = Path.GetExtension(fileName).ToLower();
-
-        try
-        {
-            List<Dictionary<string, string>> rows;
-
-            if (ext == ".xlsx" || ext == ".xls")
-                rows = ReadExcel(fileStream);
-            else if (ext == ".csv")
-                rows = ReadCsv(fileStream);
-            else
-                return Result<GuestImportResult>.Fail("Unsupported file format. Use .xlsx or .csv");
-
-            for (int i = 0; i < rows.Count; i++)
+            var ev = await _uow.Events.GetByIdAsync(eventId);
+            if (ev != null)
             {
-                var row = rows[i];
-                var mapped = columnMappings != null ? ApplyMapping(row, columnMappings) : row;
-
-                var fullName = GetValue(mapped, "FullName", "Name", "Họ tên", "HoTen");
-                if (string.IsNullOrWhiteSpace(fullName))
-                {
-                    errors.Add(new ImportError(i + 2, "FullName", "Full name is required."));
-                    continue;
-                }
-
-                var invCode = $"INV-{Guid.NewGuid().ToString("N")[..8].ToUpper()}";
-                var guestId = Guid.NewGuid();
-                var qrToken = _qrService.GenerateQrToken(eventId, guestId, invCode, ev.QrSecret);
-
-                guests.Add(new Guest
-                {
-                    Id = guestId,
-                    EventId = eventId,
-                    GuestCode = $"G-{Guid.NewGuid().ToString("N")[..8].ToUpper()}",
-                    FullName = fullName,
-                    DisplayName = GetValue(mapped, "DisplayName", "Tên hiển thị"),
-                    Email = GetValue(mapped, "Email"),
-                    Phone = GetValue(mapped, "Phone", "Điện thoại", "SĐT"),
-                    Company = GetValue(mapped, "Company", "Công ty"),
-                    Position = GetValue(mapped, "Position", "Chức vụ"),
-                    GuestGroup = GetValue(mapped, "GuestGroup", "Group", "Nhóm"),
-                    TicketType = GetValue(mapped, "TicketType", "Loại vé"),
-                    SlotCount = int.TryParse(GetValue(mapped, "SlotCount", "Slot", "Số slot"), out var sc) ? sc : 1,
-                    CompanionCount = int.TryParse(GetValue(mapped, "CompanionCount", "Companion"), out var cc) ? cc : 0,
-                    TableNumber = GetValue(mapped, "TableNumber", "Table", "Bàn"),
-                    SeatNumber = GetValue(mapped, "SeatNumber", "Seat", "Ghế"),
-                    Zone = GetValue(mapped, "Zone", "Khu vực"),
-                    Notes = GetValue(mapped, "Notes", "Ghi chú"),
-                    IsVip = GetValue(mapped, "IsVip", "VIP")?.ToLower() is "true" or "1" or "yes" or "có",
-                    InvitationCode = invCode,
-                    QrToken = qrToken,
-                    QrGeneratedAt = DateTime.UtcNow,
-                    CreatedBy = _currentUser.UserName
-                });
+                ev.DecrementGuestCount(slotCount);
+                await _uow.Events.UpdateAsync(ev);
             }
 
-            if (guests.Count > 0)
-            {
-                await _uow.BeginTransactionAsync();
-                try
-                {
-                    await _uow.Guests.BulkInsertAsync(guests);
-                    ev.TotalGuestCount += guests.Count;
-                    ev.TotalSlotCount += guests.Sum(g => g.SlotCount);
-                    await _uow.Events.UpdateAsync(ev);
-                    await _uow.SaveChangesAsync();
-                    await _uow.CommitAsync();
-                }
-                catch
-                {
-                    await _uow.RollbackAsync();
-                    throw;
-                }
-            }
+            await SoftDeleteSeatAssignmentsAsync(id);
+            await _uow.Guests.SoftDeleteAsync(id);
 
-            _logger.LogInformation("Imported {Count} guests to event {EventId} by {User}", guests.Count, eventId, _currentUser.UserName);
-            return Result<GuestImportResult>.Ok(new GuestImportResult(
-                guests.Count + errors.Count, guests.Count, errors.Count, errors
-            ));
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error importing guests to event {EventId}", eventId);
-            return Result<GuestImportResult>.Fail($"Import error: {ex.Message}");
-        }
+            await _uow.AuditLogs.LogAsync(new AuditLog
+            {
+                UserId = _currentUser.UserId,
+                UserName = _currentUser.UserName,
+                Action = "DeleteGuest",
+                EntityType = "Guest",
+                EntityId = id.ToString(),
+                EventId = eventId,
+                EventName = ev?.EventName,
+                Detail = $"Xóa khách \"{fullName}\"",
+                IpAddress = _currentUser.IpAddress
+            });
+        });
+
+        return Result.Ok("Xóa khách mời thành công.");
     }
 
     public async Task<Result<int>> GenerateQrCodesAsync(Guid eventId, List<Guid>? guestIds = null)
     {
+        if (!await _eventAuth.CanAccessEventAsync(eventId))
+            return Result<int>.Fail(NoPermission);
+
         var ev = await _uow.Events.GetByIdAsync(eventId);
-        if (ev == null) return Result<int>.Fail("Event not found.");
+        if (ev == null) return Result<int>.Fail(EventNotFound);
 
         var query = _uow.Guests.Query().Where(g => g.EventId == eventId);
         if (guestIds != null && guestIds.Any())
             query = query.Where(g => guestIds.Contains(g.Id));
 
-        var guests = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(query);
-        foreach (var guest in guests)
+        var guests = await query.ToListAsync();
+        var now = DateTime.UtcNow;
+
+        await _uow.BeginTransactionAsync();
+        try
         {
-            guest.QrToken = _qrService.GenerateQrToken(eventId, guest.Id, guest.InvitationCode, ev.QrSecret);
-            guest.QrGeneratedAt = DateTime.UtcNow;
-            await _uow.Guests.UpdateAsync(guest);
+            foreach (var guest in guests)
+            {
+                guest.QrToken = _qrService.GenerateQrToken(eventId, guest.Id, guest.InvitationCode, ev.QrSecret);
+                guest.QrGeneratedAt = now;
+            }
+
+            await _uow.SaveChangesAsync();
+            await _uow.CommitAsync();
+        }
+        catch
+        {
+            await _uow.RollbackAsync();
+            throw;
         }
 
-        await _uow.SaveChangesAsync();
-        return Result<int>.Ok(guests.Count, $"Generated QR codes for {guests.Count} guests.");
+        return Result<int>.Ok(guests.Count, $"Đã tạo mã QR cho {guests.Count} khách mời.");
     }
 
-    private List<Dictionary<string, string>> ReadExcel(Stream stream)
+    public async Task<Result> UpdateSeatAsync(Guid guestId, string? seatNumber)
     {
-        var rows = new List<Dictionary<string, string>>();
-        using var workbook = new XLWorkbook(stream);
-        var ws = workbook.Worksheets.First();
-        var headerRow = ws.FirstRowUsed();
-        if (headerRow == null) return rows;
+        var guest = await _uow.Guests.GetByIdAsync(guestId);
+        if (guest == null) return Result.Fail(GuestNotFound);
+        if (!await _eventAuth.CanAccessEventAsync(guest.EventId))
+            return Result.Fail(NoPermission);
 
-        var headers = headerRow.CellsUsed().Select(c => c.GetString().Trim()).ToList();
-        foreach (var row in ws.RowsUsed().Skip(1))
+        var seatValidation = ValidateSeatLabels(seatNumber, guest.SlotCount);
+        if (!seatValidation.Success)
+            return Result.Fail(seatValidation.Message!);
+        var desiredSeats = seatValidation.Data!;
+        var oldSeat = guest.SeatNumber;
+
+        try
         {
-            var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            for (int i = 0; i < headers.Count; i++)
-                dict[headers[i]] = row.Cell(i + 1).GetString().Trim();
-            rows.Add(dict);
+            await _uow.ExecuteInTransactionWithRetryAsync(async () =>
+            {
+                var g = await _uow.Guests.GetByIdAsync(guestId)
+                    ?? throw new InvalidOperationException(GuestNotFound);
+
+                await ApplySeatAssignmentsAsync(g, desiredSeats);
+                await _uow.Guests.UpdateAsync(g);
+
+                var ev = await _uow.Events.GetByIdAsync(g.EventId);
+                await _uow.AuditLogs.LogAsync(new AuditLog
+                {
+                    UserId = _currentUser.UserId,
+                    UserName = _currentUser.UserName,
+                    Action = "UpdateSeat",
+                    EntityType = "Guest",
+                    EntityId = guestId.ToString(),
+                    EventId = g.EventId,
+                    EventName = ev?.EventName,
+                    Detail = $"Xếp ghế \"{g.FullName}\": {oldSeat ?? "(trống)"} -> {g.SeatNumber ?? "(trống)"}",
+                    OldValues = oldSeat,
+                    NewValues = g.SeatNumber,
+                    IpAddress = _currentUser.IpAddress
+                });
+            });
         }
-        return rows;
+        catch (InvalidOperationException ex) when (TryFormatSeatConflict(ex, out var message))
+        {
+            return Result.Fail(message);
+        }
+        catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+        {
+            return Result.Fail("Một hoặc nhiều ghế đã được gán cho khách khác.");
+        }
+
+        return Result.Ok("Cập nhật chỗ ngồi thành công.");
     }
 
-    private List<Dictionary<string, string>> ReadCsv(Stream stream)
+    public async Task<Result<byte[]>> GetQrImageAsync(Guid guestId)
     {
-        var rows = new List<Dictionary<string, string>>();
-        using var reader = new StreamReader(stream);
-        using var csv = new CsvReader(reader, new CsvConfiguration(CultureInfo.InvariantCulture)
+        var guest = await _uow.Guests.GetByIdAsync(guestId);
+        if (guest == null || string.IsNullOrEmpty(guest.QrToken))
+            return Result<byte[]>.Fail("QR chưa được tạo cho khách mời này.");
+
+        if (!await _eventAuth.CanAccessEventAsync(guest.EventId))
+            return Result<byte[]>.Fail(NoPermission);
+
+        var imageBytes = _qrService.GenerateQrImage(guest.QrToken);
+        return Result<byte[]>.Ok(imageBytes);
+    }
+
+    public async Task<Result> CancelGuestAsync(Guid id)
+    {
+        var guest = await _uow.Guests.GetByIdAsync(id);
+        if (guest == null) return Result.Fail(GuestNotFound);
+        if (!await _eventAuth.CanAccessEventAsync(guest.EventId))
+            return Result.Fail(NoPermission);
+
+        await _uow.ExecuteInTransactionWithRetryAsync(async () =>
         {
-            HasHeaderRecord = true,
-            MissingFieldFound = null
+            var current = await _uow.Guests.GetByIdAsync(id)
+                ?? throw new InvalidOperationException(GuestNotFound);
+
+            current.CheckinStatus = CheckinStatus.Cancelled;
+            current.RevokeQr();
+            await ApplySeatAssignmentsAsync(current, Array.Empty<string>());
+            await _uow.Guests.UpdateAsync(current);
+
+            var ev = await _uow.Events.GetByIdAsync(current.EventId);
+            await _uow.AuditLogs.LogAsync(new AuditLog
+            {
+                UserId = _currentUser.UserId,
+                UserName = _currentUser.UserName,
+                Action = "CancelGuest",
+                EntityType = "Guest",
+                EntityId = current.Id.ToString(),
+                EventId = current.EventId,
+                EventName = ev?.EventName,
+                Detail = $"Hủy khách \"{current.FullName}\", thu hồi QR và giải phóng ghế",
+                IpAddress = _currentUser.IpAddress
+            });
         });
 
-        csv.Read();
-        csv.ReadHeader();
-        while (csv.Read())
-        {
-            var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var header in csv.HeaderRecord!)
-                dict[header.Trim()] = csv.GetField(header)?.Trim() ?? "";
-            rows.Add(dict);
-        }
-        return rows;
+        return Result.Ok("Đã hủy khách mời, thu hồi QR và giải phóng ghế.");
     }
 
-    private static Dictionary<string, string> ApplyMapping(Dictionary<string, string> row, Dictionary<string, string> mappings)
+    public async Task<Result<GuestDto>> WalkInAsync(Guid eventId, string fullName, int slotCount = 1)
     {
-        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (systemField, excelColumn) in mappings)
+        if (!await _eventAuth.CanAccessEventAsync(eventId))
+            return Result<GuestDto>.Fail(NoPermission);
+
+        var ev = await _uow.Events.GetByIdAsync(eventId);
+        if (ev == null) return Result<GuestDto>.Fail(EventNotFound);
+        if (!ev.IsCheckinOpen()) return Result<GuestDto>.Fail("Check-in chưa mở.");
+
+        var guestCode = $"W-{Guid.NewGuid().ToString("N")[..8].ToUpper()}";
+        var invCode = $"WLK-{Guid.NewGuid().ToString("N")[..8].ToUpper()}";
+        var guestId = Guid.NewGuid();
+
+        Guest? created = null;
+        await _uow.ExecuteInTransactionWithRetryAsync(async () =>
         {
-            if (row.TryGetValue(excelColumn, out var value))
-                result[systemField] = value;
-        }
-        return result;
+            var evRetry = await _uow.Events.GetByIdAsync(eventId)
+                ?? throw new InvalidOperationException(EventNotFound);
+
+            created = new Guest
+            {
+                Id = guestId,
+                EventId = eventId,
+                GuestCode = guestCode,
+                FullName = fullName.Trim(),
+                SlotCount = Math.Max(1, slotCount),
+                InvitationCode = invCode,
+                QrToken = _qrService.GenerateQrToken(eventId, guestId, invCode, evRetry.QrSecret),
+                QrGeneratedAt = DateTime.UtcNow
+            };
+
+            await _uow.Guests.AddAsync(created);
+            evRetry.IncrementGuestCount(created.SlotCount);
+            await _uow.Events.UpdateAsync(evRetry);
+            await _uow.AuditLogs.LogAsync(new AuditLog
+            {
+                UserId = _currentUser.UserId,
+                UserName = _currentUser.UserName,
+                Action = "WalkIn",
+                EntityType = "Guest",
+                EntityId = created.Id.ToString(),
+                EventId = evRetry.Id,
+                EventName = evRetry.EventName,
+                Detail = $"Walk-in \"{created.FullName}\" ({created.SlotCount} vé)",
+                IpAddress = _currentUser.IpAddress
+            });
+        });
+
+        return Result<GuestDto>.Ok(MapToDto(created!));
     }
 
-    private static string? GetValue(Dictionary<string, string> dict, params string[] keys)
+    public async Task<Result<List<GuestDto>>> GetNotCheckedInAsync(Guid eventId, string? search = null)
     {
-        foreach (var key in keys)
-            if (dict.TryGetValue(key, out var val) && !string.IsNullOrWhiteSpace(val))
-                return val;
-        return null;
+        if (!await _eventAuth.CanAccessEventAsync(eventId))
+            return Result<List<GuestDto>>.Fail(NoPermission);
+
+        var query = _uow.Guests.ReadOnlyQuery()
+            .Where(g => g.EventId == eventId && g.CheckinStatus == CheckinStatus.NotCheckedIn);
+
+        if (!string.IsNullOrWhiteSpace(search) && search.Length <= 100)
+            query = query.Where(g => g.FullName.Contains(search) || g.GuestCode.Contains(search));
+
+        var guests = await query.OrderBy(g => g.FullName).Take(200).ToListAsync();
+        return Result<List<GuestDto>>.Ok(guests.Select(MapToDto).ToList());
     }
+
+    public async Task<Result<int>> BulkDeleteAsync(Guid eventId, List<Guid> guestIds)
+    {
+        if (guestIds.Count == 0) return Result<int>.Fail(NoBulkSelection);
+        if (guestIds.Count > MaxBulkOperationSize) return Result<int>.Fail($"Tối đa {MaxBulkOperationSize} khách mỗi lần xóa.");
+        if (!await _eventAuth.CanAccessEventAsync(eventId))
+            return Result<int>.Fail(NoPermission);
+
+        await _uow.BeginTransactionAsync();
+        try
+        {
+            var guests = await _uow.Guests.WhereAsync(g => guestIds.Contains(g.Id) && g.EventId == eventId);
+            var ev = await _uow.Events.GetByIdAsync(eventId);
+
+            foreach (var g in guests)
+            {
+                await SoftDeleteSeatAssignmentsAsync(g.Id);
+                await _uow.Guests.SoftDeleteAsync(g.Id);
+                if (ev != null) ev.DecrementGuestCount(g.SlotCount);
+            }
+
+            await _uow.AuditLogs.LogAsync(new AuditLog
+            {
+                UserId = _currentUser.UserId,
+                UserName = _currentUser.UserName,
+                Action = "BulkDelete",
+                EntityType = "Guest",
+                EntityId = eventId.ToString(),
+                EventId = eventId,
+                EventName = ev?.EventName,
+                Detail = $"Xóa hàng loạt {guests.Count} khách mời",
+                IpAddress = _currentUser.IpAddress
+            });
+
+            if (ev != null) await _uow.Events.UpdateAsync(ev);
+            await _uow.SaveChangesAsync();
+            await _uow.CommitAsync();
+            return Result<int>.Ok(guests.Count, $"Đã xóa {guests.Count} khách mời.");
+        }
+        catch
+        {
+            await _uow.RollbackAsync();
+            throw;
+        }
+    }
+
+    public async Task<Result<int>> BulkCancelAsync(Guid eventId, List<Guid> guestIds)
+    {
+        if (guestIds.Count == 0) return Result<int>.Fail(NoBulkSelection);
+        if (guestIds.Count > MaxBulkOperationSize) return Result<int>.Fail($"Tối đa {MaxBulkOperationSize} khách mỗi lần hủy.");
+        if (!await _eventAuth.CanAccessEventAsync(eventId))
+            return Result<int>.Fail(NoPermission);
+
+        var affected = 0;
+        await _uow.ExecuteInTransactionWithRetryAsync(async () =>
+        {
+            var guests = await _uow.Guests.Query()
+                .Where(g => g.EventId == eventId
+                         && guestIds.Contains(g.Id)
+                         && g.CheckinStatus != CheckinStatus.CheckedIn)
+                .ToListAsync();
+
+            foreach (var guest in guests)
+            {
+                guest.CheckinStatus = CheckinStatus.Cancelled;
+                guest.RevokeQr();
+                await ApplySeatAssignmentsAsync(guest, Array.Empty<string>());
+                await _uow.Guests.UpdateAsync(guest);
+            }
+
+            affected = guests.Count;
+
+            var ev = await _uow.Events.GetByIdAsync(eventId);
+            await _uow.AuditLogs.LogAsync(new AuditLog
+            {
+                UserId = _currentUser.UserId,
+                UserName = _currentUser.UserName,
+                Action = "BulkCancel",
+                EntityType = "Guest",
+                EntityId = eventId.ToString(),
+                EventId = eventId,
+                EventName = ev?.EventName,
+                Detail = $"Hủy hàng loạt {affected} khách mời, thu hồi QR và giải phóng ghế",
+                IpAddress = _currentUser.IpAddress
+            });
+        });
+
+        return Result<int>.Ok(affected, $"Đã hủy {affected} khách mời.");
+    }
+
+    private async Task ApplySeatAssignmentsAsync(Guest guest, IReadOnlyList<string> desiredSeats)
+    {
+        var desiredSet = desiredSeats.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var existingAssignments = await _uow.GuestSeats.Query()
+            .Where(x => x.GuestId == guest.Id)
+            .ToListAsync();
+
+        if (desiredSeats.Count > 0)
+        {
+            var conflicts = await _uow.GuestSeats.ReadOnlyQuery()
+                .Where(x => x.EventId == guest.EventId
+                         && x.GuestId != guest.Id
+                         && desiredSet.Contains(x.SeatLabel))
+                .Select(x => x.SeatLabel)
+                .Distinct()
+                .ToListAsync();
+
+            if (conflicts.Count > 0)
+                throw new InvalidOperationException($"SEAT_TAKEN:{string.Join(",", conflicts)}");
+        }
+
+        var now = DateTime.UtcNow;
+        var who = _currentUser.UserName ?? "system";
+
+        foreach (var existing in existingAssignments.Where(x => !desiredSet.Contains(x.SeatLabel)))
+        {
+            existing.IsDeleted = true;
+            existing.DeletedAt = now;
+            existing.DeletedBy = who;
+            await _uow.GuestSeats.UpdateAsync(existing);
+        }
+
+        for (var index = 0; index < desiredSeats.Count; index++)
+        {
+            var seatLabel = desiredSeats[index];
+            var existing = existingAssignments.FirstOrDefault(x => x.SeatLabel.Equals(seatLabel, StringComparison.OrdinalIgnoreCase));
+            if (existing != null)
+            {
+                existing.SeatOrder = index;
+                await _uow.GuestSeats.UpdateAsync(existing);
+                continue;
+            }
+
+            await _uow.GuestSeats.AddAsync(new GuestSeatAssignment
+            {
+                EventId = guest.EventId,
+                GuestId = guest.Id,
+                SeatLabel = seatLabel,
+                SeatOrder = index
+            });
+        }
+
+        guest.SeatNumber = SeatAssignmentHelper.NormalizeSeatString(desiredSeats);
+    }
+
+    private async Task SoftDeleteSeatAssignmentsAsync(Guid guestId)
+    {
+        var assignments = await _uow.GuestSeats.WhereAsync(x => x.GuestId == guestId);
+        var now = DateTime.UtcNow;
+        var who = _currentUser.UserName ?? "system";
+
+        foreach (var assignment in assignments)
+        {
+            assignment.IsDeleted = true;
+            assignment.DeletedAt = now;
+            assignment.DeletedBy = who;
+            await _uow.GuestSeats.UpdateAsync(assignment);
+        }
+    }
+
+    private static Result<IReadOnlyList<string>> ValidateSeatLabels(string? seatNumber, int slotCount)
+    {
+        var labels = SeatAssignmentHelper.ParseSeatLabels(seatNumber);
+        if (labels.Any(x => x.Length > 50))
+            return Result<IReadOnlyList<string>>.Fail("Mỗi mã ghế tối đa 50 ký tự.");
+        if (labels.Count > slotCount)
+            return Result<IReadOnlyList<string>>.Fail($"Không thể gán quá {slotCount} ghế cho khách này.");
+        return Result<IReadOnlyList<string>>.Ok(labels);
+    }
+
+    private static bool TryFormatSeatConflict(InvalidOperationException ex, out string message)
+    {
+        const string prefix = "SEAT_TAKEN:";
+        if (!ex.Message.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            message = string.Empty;
+            return false;
+        }
+
+        var seats = ex.Message[prefix.Length..]
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var joined = string.Join(", ", seats);
+        message = seats.Length <= 1
+            ? $"Ghế \"{joined}\" đã được gán cho khách khác."
+            : $"Các ghế sau đã được gán cho khách khác: {joined}.";
+        return true;
+    }
+
+    private static bool IsUniqueViolation(Exception ex)
+    {
+        for (var e = ex; e != null; e = e.InnerException)
+            if (e is Npgsql.PostgresException pg && pg.SqlState == "23505") return true;
+        return false;
+    }
+
+    private static GuestDto MapListItemToDto(Domain.Common.GuestListItem g) => new(
+        g.Id, g.EventId, g.GuestCode, g.FullName,
+        g.GuestGroup, g.SlotCount, g.SeatNumber, g.InvitationCode,
+        g.CheckinStatus, g.CheckinTime, g.CheckinGate, g.CheckinBy,
+        g.Notes, g.HasQrCode, g.CreatedAt
+    );
 
     private static GuestDto MapToDto(Guest g) => new(
-        g.Id, g.EventId, g.GuestCode, g.FullName, g.DisplayName,
-        g.Email, g.Phone, g.Company, g.Position,
-        g.GuestGroup, g.TicketType,
-        g.SlotCount, g.CompanionCount,
-        g.TableNumber, g.SeatNumber, g.Zone,
+        g.Id, g.EventId, g.GuestCode, g.FullName,
+        g.GuestGroup,
+        g.SlotCount,
+        g.SeatNumber,
         g.InvitationCode,
         g.CheckinStatus, g.CheckinTime,
         g.CheckinGate, g.CheckinBy,
-        g.Notes, g.IsVip, !string.IsNullOrEmpty(g.QrToken), g.CreatedAt
+        g.Notes, !string.IsNullOrEmpty(g.QrToken), g.CreatedAt
     );
 }

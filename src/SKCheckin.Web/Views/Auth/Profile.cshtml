@@ -1,0 +1,89 @@
+@model SKCheckin.Application.Features.Users.DTOs.UserListDto
+@{
+    ViewData["Title"] = "Hồ sơ cá nhân";
+    var (roleBadge, roleLabel) = Model.Role switch
+    {
+        SKCheckin.Domain.Enums.UserRole.Admin     => ("bg-purple-100 text-purple-700", "Quản trị viên"),
+        SKCheckin.Domain.Enums.UserRole.QuanLy    => ("bg-blue-100 text-blue-700",     "Quản lý"),
+        SKCheckin.Domain.Enums.UserRole.DoiTac    => ("bg-amber-100 text-amber-700",   "Đối tác"),
+        SKCheckin.Domain.Enums.UserRole.NhanVien  => ("bg-green-100 text-green-700",   "Nhân viên"),
+        _                                         => ("bg-slate-100 text-slate-600",   Model.Role.ToString())
+    };
+}
+
+<div class="max-w-3xl space-y-6">
+    <h2 class="text-xl font-bold text-slate-800">Hồ sơ cá nhân</h2>
+
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="bg-gradient-to-br from-[#bea680] to-[#a89470] px-6 py-8">
+            <div class="flex items-center gap-4">
+                <div class="w-20 h-20 bg-white/20 rounded-full flex items-center justify-center text-white text-3xl font-bold backdrop-blur-sm">
+                    @Model.FullName.Substring(0, 1).ToUpper()
+                </div>
+                <div class="text-white min-w-0">
+                    <h3 class="text-2xl font-bold truncate">@Model.FullName</h3>
+                    <p class="text-sm opacity-90 truncate">@Model.Email</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="p-6">
+            <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                <div>
+                    <dt class="text-xs text-slate-500 uppercase tracking-wide">Tên đăng nhập</dt>
+                    <dd class="font-mono text-slate-800 mt-1">@Model.Username</dd>
+                </div>
+                <div>
+                    <dt class="text-xs text-slate-500 uppercase tracking-wide">Email</dt>
+                    <dd class="text-slate-800 mt-1">@Model.Email</dd>
+                </div>
+                <div>
+                    <dt class="text-xs text-slate-500 uppercase tracking-wide">Vai trò</dt>
+                    <dd class="mt-1"><span class="px-2 py-1 rounded-full text-xs font-medium @roleBadge">@roleLabel</span></dd>
+                </div>
+                <div>
+                    <dt class="text-xs text-slate-500 uppercase tracking-wide">Trạng thái</dt>
+                    <dd class="mt-1">
+                        @if (Model.IsActive)
+                        {
+                            <span class="px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700">Đang hoạt động</span>
+                        }
+                        else
+                        {
+                            <span class="px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-700">Ngừng hoạt động</span>
+                        }
+                    </dd>
+                </div>
+                <div>
+                    <dt class="text-xs text-slate-500 uppercase tracking-wide">Đăng nhập gần nhất</dt>
+                    <dd class="text-slate-800 mt-1">
+                        @(Model.LastLoginAt.HasValue
+                            ? Model.LastLoginAt.Value.ToLocalTime().ToString("HH:mm dd/MM/yyyy")
+                            : "Chưa đăng nhập")
+                    </dd>
+                </div>
+                <div>
+                    <dt class="text-xs text-slate-500 uppercase tracking-wide">Tham gia từ</dt>
+                    <dd class="text-slate-800 mt-1">@Model.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy")</dd>
+                </div>
+            </dl>
+        </div>
+
+        <div class="border-t border-slate-100 px-6 py-4 bg-slate-50 flex flex-col sm:flex-row gap-2">
+            <a asp-action="ChangePassword" class="inline-flex items-center gap-2 px-4 py-2 bg-[#bea680] text-white rounded-lg text-sm font-medium hover:bg-[#a89470]">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
+                Đổi mật khẩu
+            </a>
+            <a asp-action="Activity" class="inline-flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                Hoạt động của tôi
+            </a>
+            <form asp-action="Logout" method="post" class="m-0">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="w-full sm:w-auto px-4 py-2 border border-red-200 text-red-600 rounded-lg text-sm font-medium hover:bg-red-50">
+                    Đăng xuất
+                </button>
+            </form>
+        </div>
+    </div>
+</div>

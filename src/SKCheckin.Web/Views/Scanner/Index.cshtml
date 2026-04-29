@@ -1,15 +1,22 @@
 @{
     Layout = "_ScannerLayout";
-    ViewData["Title"] = "Scanner";
+    ViewData["Title"] = "Quét mã";
     var events = ViewBag.Events as IEnumerable<SKCheckin.Application.Features.Events.DTOs.EventSummaryDto>;
 }
 
+@Html.AntiForgeryToken()
 <div class="flex flex-col h-full">
+    @if (ViewBag.EventClosed == true)
+    {
+        <div class="p-4 bg-amber-900/50 border-b border-amber-700 text-center">
+            <p class="text-amber-300 text-sm font-medium">Sự kiện chưa mở hoặc đã kết thúc check-in</p>
+        </div>
+    }
     <!-- Controls -->
     <div class="p-4 space-y-3 bg-slate-800">
-        <div class="flex gap-3">
-            <select id="eventSelect" class="flex-1 px-3 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-sm text-white focus:ring-2 focus:ring-indigo-500 outline-none">
-                <option value="">Select Event</option>
+        <div>
+            <select id="eventSelect" class="w-full px-3 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-sm text-white focus:ring-2 focus:ring-[#bea680] outline-none">
+                <option value="">Chọn sự kiện</option>
                 @if (events != null)
                 {
                     @foreach (var ev in events)
@@ -18,14 +25,34 @@
                     }
                 }
             </select>
-            <input id="gateInput" placeholder="Gate" class="w-24 px-3 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-sm text-white focus:ring-2 focus:ring-indigo-500 outline-none" />
         </div>
-        <div class="flex gap-2">
-            <button id="btnStart" class="flex-1 px-4 py-2.5 bg-green-600 text-white rounded-lg hover:bg-green-700 transition text-sm font-semibold">Start Scanning</button>
-            <button id="btnStop" class="px-4 py-2.5 bg-red-600 text-white rounded-lg hover:bg-red-700 transition text-sm font-semibold hidden">Stop</button>
-            <button id="btnSound" class="px-3 py-2.5 bg-slate-700 text-white rounded-lg hover:bg-slate-600 transition" title="Toggle sound">
+        <div class="flex flex-wrap gap-2">
+            <button id="btnStart" class="flex-1 px-4 py-2.5 bg-green-600 text-white rounded-lg hover:bg-green-700 transition text-sm font-semibold">Bắt đầu quét</button>
+            <button id="btnStop" class="px-4 py-2.5 bg-red-600 text-white rounded-lg hover:bg-red-700 transition text-sm font-semibold hidden">Dừng</button>
+            <button id="btnManual" class="px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition text-sm font-semibold">Tìm khách</button>
+            <button id="btnWalkIn" class="px-4 py-2.5 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition text-sm font-semibold">Walk-in</button>
+            <button id="btnSound" class="px-3 py-2.5 bg-slate-700 text-white rounded-lg hover:bg-slate-600 transition" title="Bật/tắt âm thanh">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
             </button>
+        </div>
+    </div>
+
+    <!-- Manual Checkin Panel (search guest by name) -->
+    <div id="manualPanel" class="hidden bg-slate-800 border-t border-slate-700 p-4">
+        <div class="flex gap-2 mb-3">
+            <input id="guestSearch" type="text" placeholder="Tìm tên hoặc mã khách..." class="flex-1 px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg text-sm text-white focus:ring-2 focus:ring-blue-500 outline-none" />
+            <button id="btnSearchGuest" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium">Tìm</button>
+        </div>
+        <div id="searchResults" class="space-y-1 max-h-48 overflow-y-auto"></div>
+    </div>
+
+    <!-- Walk-in Panel -->
+    <div id="walkInPanel" class="hidden bg-slate-800 border-t border-slate-700 p-4">
+        <p class="text-xs text-slate-400 mb-2 uppercase font-medium">Thêm khách tại chỗ</p>
+        <div class="flex gap-2">
+            <input id="walkInName" type="text" placeholder="Họ tên khách..." class="flex-1 px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg text-sm text-white outline-none" />
+            <input id="walkInSlots" type="number" value="1" min="1" max="20" class="w-16 px-2 py-2 bg-slate-700 border border-slate-600 rounded-lg text-sm text-white text-center outline-none" />
+            <button id="btnWalkInSubmit" class="px-4 py-2 bg-purple-600 text-white rounded-lg text-sm font-medium">Thêm & Check-in</button>
         </div>
     </div>
 
@@ -39,10 +66,10 @@
             <div id="resultIcon" class="w-16 h-16 rounded-full mx-auto mb-4 flex items-center justify-center"></div>
             <h2 id="resultName" class="text-2xl sm:text-4xl font-bold text-slate-800 text-center mb-2"></h2>
             <p id="resultMessage" class="text-center font-medium mb-4"></p>
-            <div id="resultInfo" class="grid grid-cols-2 gap-2 text-sm mb-6"></div>
+            <div id="resultInfo" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm mb-6"></div>
             <div class="flex gap-3">
-                <button id="btnDismiss" class="flex-1 px-4 py-2.5 bg-slate-200 text-slate-700 rounded-lg hover:bg-slate-300 transition font-medium">Dismiss</button>
-                <button id="btnContinue" class="flex-1 px-4 py-2.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition font-medium">Continue</button>
+                <button id="btnDismiss" class="flex-1 px-4 py-2.5 bg-slate-200 text-slate-700 rounded-lg hover:bg-slate-300 transition font-medium">Bỏ qua</button>
+                <button id="btnContinue" class="flex-1 px-4 py-2.5 bg-[#bea680] text-white rounded-lg hover:bg-[#a89470] transition font-medium">Tiếp tục</button>
             </div>
         </div>
     </div>
@@ -50,15 +77,16 @@
     <!-- Recent Scans -->
     <div class="bg-slate-800 border-t border-slate-700">
         <div class="px-4 py-2 flex items-center justify-between">
-            <span class="text-xs text-slate-400 font-medium uppercase">Recent Scans</span>
-            <button id="btnClearHistory" class="text-xs text-slate-500 hover:text-slate-300">Clear</button>
+            <span class="text-xs text-slate-400 font-medium uppercase">Lần quét gần đây</span>
+            <button id="btnClearHistory" class="text-xs text-slate-500 hover:text-slate-300">Xóa</button>
         </div>
         <div id="recentScans" class="px-4 pb-3 space-y-1 max-h-40 overflow-y-auto"></div>
     </div>
 </div>
 
 @section Scripts {
-    <script>
+    <script csp-nonce>
+        const esc = (s) => { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; };
         let scanner = null;
         let soundEnabled = true;
         let scanning = false;
@@ -97,7 +125,7 @@
 
         async function startScanning() {
             const eventId = document.getElementById('eventSelect').value;
-            if (!eventId) { alert('Select an event first'); return; }
+            if (!eventId) { alert('Vui lòng chọn sự kiện'); return; }
 
             document.getElementById('btnStart').classList.add('hidden');
             document.getElementById('btnStop').classList.remove('hidden');
@@ -112,7 +140,7 @@
                     () => {}
                 );
             } catch (e) {
-                alert('Camera error: ' + e);
+                alert('Lỗi camera: ' + e);
                 stopScanning();
             }
         }
@@ -134,12 +162,14 @@
             lastScanTime = Date.now();
 
             const eventId = document.getElementById('eventSelect').value;
-            const gate = document.getElementById('gateInput').value;
-
             try {
+                const csrfToken = document.querySelector('input[name="__RequestVerificationToken"]')?.value;
                 const res = await fetch('/api/checkin/scan', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: {
+                        'Content-Type': 'application/json',
+                        ...(csrfToken ? { 'RequestVerificationToken': csrfToken } : {})
+                    },
                     body: JSON.stringify({ qrData: decodedText, eventId, gateId: null, deviceId: 'web-scanner' })
                 });
                 const json = await res.json();
@@ -153,7 +183,7 @@
                 try { navigator.vibrate?.(data.color === 'green' ? 200 : [100, 50, 100]); } catch(e) {}
 
             } catch (e) {
-                showResult({ success: false, message: 'Network error', color: 'red', guest: null, status: 'Error' });
+                showResult({ success: false, message: 'Lỗi kết nối', color: 'red', guest: null, status: 'Lỗi' });
                 errorBeep();
             }
         }
@@ -172,18 +202,19 @@
                 ? '<svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>'
                 : '<svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z"/></svg>';
 
-            document.getElementById('resultName').textContent = data.guest?.fullName || 'Unknown';
+            document.getElementById('resultName').textContent = data.guest?.fullName || 'Không xác định';
             const msgEl = document.getElementById('resultMessage');
             msgEl.textContent = data.message;
             msgEl.className = `text-center font-medium mb-4 ${data.color === 'green' ? 'text-green-700' : data.color === 'yellow' ? 'text-amber-700' : 'text-red-700'}`;
 
             const info = document.getElementById('resultInfo');
             if (data.guest) {
-                function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+                // esc() defined at script scope
                 const g = data.guest;
                 const fields = [
-                    ['Company', g.company], ['Group', g.guestGroup], ['Table', g.tableNumber],
-                    ['Seat', g.seatNumber], ['Zone', g.zone], ['Slots', g.slotCount]
+                    ['Nhóm', g.guestGroup || '-'],
+                    ['Số vé', g.slotCount],
+                    ['Số ghế', g.seatNumber || '-']
                 ];
                 info.innerHTML = fields.map(([label, val]) =>
                     `<div class="bg-slate-50 rounded p-2"><span class="text-slate-500 text-xs block">${label}</span><span class="font-medium text-slate-800">${esc(String(val || '-'))}</span></div>`
@@ -203,7 +234,7 @@
 
         function addRecentScan(data) {
             const scans = JSON.parse(localStorage.getItem('recentScans') || '[]');
-            scans.unshift({ name: data.guest?.fullName || 'Unknown', color: data.color, time: new Date().toLocaleTimeString(), message: data.message });
+            scans.unshift({ name: data.guest?.fullName || 'Không xác định', group: data.guest?.guestGroup || '', color: data.color, time: new Date().toLocaleTimeString(), message: data.message });
             if (scans.length > 10) scans.pop();
             localStorage.setItem('recentScans', JSON.stringify(scans));
             renderRecentScans();
@@ -214,10 +245,101 @@
             const container = document.getElementById('recentScans');
             container.innerHTML = scans.map(s => {
                 const dot = s.color === 'green' ? 'bg-green-500' : s.color === 'yellow' ? 'bg-amber-500' : 'bg-red-500';
-                return `<div class="flex items-center gap-2 text-sm"><div class="w-2 h-2 rounded-full ${dot}"></div><span class="text-white flex-1 truncate">${s.name}</span><span class="text-slate-400 text-xs">${s.time}</span></div>`;
+                const groupTag = s.group ? `<span class="text-slate-500 text-xs">[${esc(s.group)}]</span>` : '';
+                return `<div class="flex items-center gap-2 text-sm"><div class="w-2 h-2 rounded-full ${dot}"></div><span class="text-white flex-1 truncate">${esc(s.name)} ${groupTag}</span><span class="text-slate-400 text-xs">${esc(s.time)}</span></div>`;
             }).join('');
         }
 
         renderRecentScans();
+
+        // Manual checkin panel toggle
+        document.getElementById('btnManual').addEventListener('click', () => {
+            document.getElementById('manualPanel').classList.toggle('hidden');
+            document.getElementById('walkInPanel').classList.add('hidden');
+            document.getElementById('guestSearch').focus();
+        });
+
+        // Walk-in panel toggle
+        document.getElementById('btnWalkIn').addEventListener('click', () => {
+            document.getElementById('walkInPanel').classList.toggle('hidden');
+            document.getElementById('manualPanel').classList.add('hidden');
+            document.getElementById('walkInName').focus();
+        });
+
+        // Guest search
+        let searchTimeout;
+        document.getElementById('guestSearch').addEventListener('input', function() {
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(() => searchGuests(this.value), 300);
+        });
+        document.getElementById('btnSearchGuest').addEventListener('click', () => {
+            searchGuests(document.getElementById('guestSearch').value);
+        });
+
+        async function searchGuests(query) {
+            const eventId = document.getElementById('eventSelect').value;
+            if (!eventId || !query || query.length < 2) { document.getElementById('searchResults').innerHTML = '<p class="text-slate-500 text-xs">Nhập ít nhất 2 ký tự</p>'; return; }
+            try {
+                const res = await fetch(`/api/guests/not-checked-in?eventId=${eventId}&search=${encodeURIComponent(query)}`);
+                const json = await res.json();
+                const results = document.getElementById('searchResults');
+                if (!json.data || json.data.length === 0) { results.innerHTML = '<p class="text-slate-500 text-xs">Không tìm thấy khách chưa check-in</p>'; return; }
+                results.innerHTML = json.data.map(g =>
+                    `<div class="flex items-center justify-between bg-slate-700 rounded-lg px-3 py-2">
+                        <div>
+                            <span class="text-white text-sm font-medium">${esc(g.fullName)}</span>
+                            <span class="text-slate-400 text-xs ml-2">${esc(g.guestCode)} · ${g.slotCount} vé</span>
+                        </div>
+                        <button onclick="manualCheckin('${g.id}')" class="px-3 py-1 bg-green-600 text-white text-xs rounded-lg hover:bg-green-700">Check-in</button>
+                    </div>`
+                ).join('');
+            } catch(e) { document.getElementById('searchResults').innerHTML = '<p class="text-red-400 text-xs">Lỗi tìm kiếm</p>'; }
+        }
+
+        async function manualCheckin(guestId) {
+            const eventId = document.getElementById('eventSelect').value;
+            if (!eventId) return;
+            const csrfToken = document.querySelector('input[name="__RequestVerificationToken"]')?.value;
+            try {
+                const res = await fetch('/api/checkin/manual', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', ...(csrfToken ? { 'RequestVerificationToken': csrfToken } : {}) },
+                    body: JSON.stringify({ eventId, guestId })
+                });
+                const json = await res.json();
+                const data = json.data || json;
+                showResult(data);
+                addRecentScan(data);
+                if (data.color === 'green') { successBeep(); searchGuests(document.getElementById('guestSearch').value); }
+                else errorBeep();
+            } catch(e) { showResult({ success: false, message: 'Lỗi kết nối', color: 'red', guest: null }); }
+        }
+
+        // Walk-in submit
+        document.getElementById('btnWalkInSubmit').addEventListener('click', async () => {
+            const eventId = document.getElementById('eventSelect').value;
+            const name = document.getElementById('walkInName').value.trim();
+            const slots = parseInt(document.getElementById('walkInSlots').value) || 1;
+            if (!eventId) { alert('Chọn sự kiện'); return; }
+            if (!name) { alert('Nhập họ tên'); return; }
+
+            const csrfToken = document.querySelector('input[name="__RequestVerificationToken"]')?.value;
+            try {
+                const res = await fetch('/api/guests/walk-in', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', ...(csrfToken ? { 'RequestVerificationToken': csrfToken } : {}) },
+                    body: JSON.stringify({ eventId, fullName: name, slotCount: slots })
+                });
+                const json = await res.json();
+                if (json.success) {
+                    // Auto check-in the walk-in guest
+                    await manualCheckin(json.data.id);
+                    document.getElementById('walkInName').value = '';
+                    document.getElementById('walkInSlots').value = '1';
+                } else {
+                    alert(json.message || 'Lỗi thêm khách');
+                }
+            } catch(e) { alert('Lỗi kết nối'); }
+        });
     </script>
 }

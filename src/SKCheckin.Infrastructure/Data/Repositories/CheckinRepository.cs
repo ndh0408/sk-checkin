@@ -9,32 +9,37 @@ public class CheckinRepository : Repository<Checkin>, ICheckinRepository
     public CheckinRepository(AppDbContext context) : base(context) { }
 
     public async Task<IEnumerable<Checkin>> GetRecentByEventAsync(Guid eventId, int count = 20)
-        => await _dbSet.Where(c => c.EventId == eventId && c.IsValid)
+        => await _dbSet.AsNoTracking()
+            .Where(c => c.EventId == eventId && c.IsValid)
             .Include(c => c.Guest)
             .Include(c => c.Gate)
             .OrderByDescending(c => c.ScannedAt)
             .Take(count)
             .ToListAsync();
 
-    public async Task<Dictionary<string, object>> GetStatsByEventAsync(Guid eventId)
+    public async Task<Domain.Common.CheckinAggregateStats> GetStatsByEventAsync(Guid eventId)
     {
-        var checkins = await _dbSet.Where(c => c.EventId == eventId && c.IsValid)
-            .Include(c => c.Guest).Include(c => c.Gate).ToListAsync();
+        var validQuery = _dbSet.AsNoTracking()
+            .Where(c => c.EventId == eventId && c.IsValid);
 
-        var byGate = checkins.GroupBy(c => c.Gate?.GateName ?? "Unknown")
-            .ToDictionary(g => g.Key, g => (object)g.Count());
-        var byGroup = checkins.GroupBy(c => c.Guest?.GuestGroup ?? "Unknown")
-            .ToDictionary(g => g.Key, g => (object)g.Count());
-        var byMinute = checkins.GroupBy(c => c.ScannedAt.ToString("HH:mm"))
+        var total = await validQuery.CountAsync();
+
+        var byGate = await validQuery
+            .GroupBy(c => c.Gate != null ? c.Gate.GateName : "Unknown")
+            .Select(g => new { Key = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.Key, g => g.Count);
+
+        var byGroup = await validQuery
+            .GroupBy(c => c.Guest != null ? (c.Guest.GuestGroup ?? "Unknown") : "Unknown")
+            .Select(g => new { Key = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.Key, g => g.Count);
+
+        var byMinute = await validQuery
+            .GroupBy(c => new { c.ScannedAt.Hour, c.ScannedAt.Minute })
+            .Select(g => new { Key = $"{g.Key.Hour:D2}:{g.Key.Minute:D2}", Count = g.Count() })
             .OrderBy(g => g.Key)
-            .ToDictionary(g => g.Key, g => (object)g.Count());
+            .ToDictionaryAsync(g => g.Key, g => g.Count);
 
-        return new Dictionary<string, object>
-        {
-            ["ByGate"] = byGate,
-            ["ByGroup"] = byGroup,
-            ["ByMinute"] = byMinute,
-            ["Total"] = checkins.Count
-        };
+        return new Domain.Common.CheckinAggregateStats(byGate, byGroup, byMinute, total);
     }
 }

@@ -1,20 +1,20 @@
-@model IEnumerable<SKCheckin.Application.Features.Guests.DTOs.GuestDto>
 @{
-    ViewData["Title"] = "Guests";
+    ViewData["Title"] = "Khách mời";
     var eventId = ViewBag.EventId as Guid?;
     var eventName = ViewBag.EventName as string;
-    var search = ViewBag.Search as string;
-    var group = ViewBag.Group as string;
-    var status = ViewBag.Status as string;
-    var page = (int)(ViewBag.Page ?? 1);
-    var totalPages = (int)(ViewBag.TotalPages ?? 1);
 }
 
 <div class="space-y-4">
-    <!-- Header -->
+    @if (eventId != null)
+    {
+        <a asp-controller="Events" asp-action="Details" asp-route-id="@eventId" class="inline-flex items-center gap-1 text-sm text-[#bea680] hover:text-[#a89470]">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
+            Quay lại sự kiện
+        </a>
+    }
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-            <h2 class="text-xl font-bold text-slate-800">Guests</h2>
+            <h2 class="text-xl font-bold text-slate-800">Khách mời</h2>
             @if (eventName != null)
             {
                 <p class="text-sm text-slate-500 mt-0.5">@eventName</p>
@@ -25,124 +25,453 @@
             {
                 <a asp-action="Import" asp-route-eventId="@eventId" class="inline-flex items-center gap-2 px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition text-sm font-medium">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
-                    Import
+                    Nhập
                 </a>
-                <a href="/api/guests/export?eventId=@eventId" class="inline-flex items-center gap-2 px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition text-sm font-medium">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                    Export
-                </a>
-                <a href="/api/guests/generate-qr?eventId=@eventId" class="inline-flex items-center gap-2 px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition text-sm font-medium">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/></svg>
-                    Generate QR
-                </a>
-                <a asp-action="Create" asp-route-eventId="@eventId" class="inline-flex items-center gap-2 px-3 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition text-sm font-medium">
+                <a asp-action="Create" asp-route-eventId="@eventId" class="inline-flex items-center gap-2 px-3 py-2 bg-[#bea680] text-white rounded-lg hover:bg-[#a89470] transition text-sm font-medium">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-                    Add Guest
+                    Thêm khách
                 </a>
+                <form asp-action="ExportGuests" asp-route-eventId="@eventId" method="post" class="inline" data-submit-guard>
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="inline-flex items-center gap-2 px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition text-sm font-medium" title="Xuất danh sách khách mời ra Excel">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                        Xuất Excel
+                    </button>
+                </form>
+                <form asp-action="ExportCheckinReport" asp-route-eventId="@eventId" method="post" class="inline" data-submit-guard>
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="inline-flex items-center gap-2 px-3 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition text-sm font-medium" title="Xuất báo cáo check-in đầy đủ (có thời gian, nhóm, ghế)">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                        Báo cáo check-in
+                    </button>
+                </form>
             }
         </div>
     </div>
 
-    <!-- Filters -->
     <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-        <form method="get" class="flex flex-col sm:flex-row gap-3">
-            <input type="hidden" name="eventId" value="@eventId" />
-            <input type="text" name="search" value="@search" placeholder="Search by name, code, company..."
-                   class="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
-            <input type="text" name="group" value="@group" placeholder="Group"
-                   class="w-36 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
-            <select name="status" class="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
-                <option value="">All Statuses</option>
-                <option value="CheckedIn" selected="@(status == "CheckedIn")">Checked In</option>
-                <option value="NotCheckedIn" selected="@(status == "NotCheckedIn")">Not Checked In</option>
+        <div class="flex flex-col sm:flex-row gap-3 flex-wrap">
+            <input type="text" id="searchInput" placeholder="Tìm theo tên, mã..."
+                   class="flex-1 min-w-[200px] px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-[#bea680] focus:border-[#bea680] outline-none" />
+            <input type="text" id="groupFilter" placeholder="Nhóm khách..."
+                   class="w-40 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-[#bea680] focus:border-[#bea680] outline-none" />
+            <select id="statusFilter" class="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-[#bea680] outline-none">
+                <option value="">Tất cả trạng thái</option>
+                <option value="CheckedIn">Đã check-in</option>
+                <option value="NotCheckedIn">Chưa check-in</option>
             </select>
-            <button type="submit" class="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition text-sm font-medium">Filter</button>
-        </form>
+            <input type="text" id="checkinFrom" placeholder="Check-in từ..." class="w-40 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-[#bea680] outline-none" />
+            <input type="text" id="checkinTo" placeholder="Check-in đến..." class="w-40 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-[#bea680] outline-none" />
+            <button type="button" id="clearFilters" class="px-3 py-2 text-xs text-slate-500 hover:text-slate-700 underline">Xoá lọc</button>
+        </div>
+        <!-- Saved filter presets -->
+        <div class="mt-3 flex items-center gap-2 flex-wrap">
+            <span class="text-xs text-slate-400">Lọc lưu:</span>
+            <div id="savedFilterChips" class="flex flex-wrap gap-1.5"></div>
+            <button type="button" id="saveCurrentFilter" class="ml-auto text-xs text-[#bea680] hover:underline">+ Lưu bộ lọc hiện tại</button>
+        </div>
     </div>
 
-    <!-- Table -->
+    <!-- Bulk action bar -->
+    <div id="bulkBar" class="hidden bg-blue-50 border border-blue-200 rounded-xl p-3 flex items-center gap-3 flex-wrap">
+        <span id="bulkCount" class="text-sm font-medium text-blue-700"></span>
+        <button onclick="bulkAction('delete')" class="px-3 py-1.5 bg-red-600 text-white text-xs rounded-lg hover:bg-red-700">Xóa chọn</button>
+        <button onclick="bulkAction('cancel')" class="px-3 py-1.5 bg-amber-600 text-white text-xs rounded-lg hover:bg-amber-700">Hủy chọn</button>
+        <button onclick="bulkUpdateGroup()" class="px-3 py-1.5 bg-blue-600 text-white text-xs rounded-lg hover:bg-blue-700">Đổi nhóm</button>
+        <button onclick="clearSelection()" class="px-3 py-1.5 bg-slate-200 text-slate-700 text-xs rounded-lg hover:bg-slate-300">Bỏ chọn</button>
+    </div>
+
     <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-        <div class="overflow-x-auto">
+        <div class="overflow-x-auto max-h-[calc(100vh-320px)] overflow-y-auto">
             <table class="w-full text-sm">
-                <thead class="bg-slate-50 text-slate-500 text-xs uppercase">
+                <thead class="bg-slate-50 text-slate-500 text-xs uppercase sticky top-0 z-10 shadow-sm">
                     <tr>
-                        <th class="px-4 py-3 text-left font-medium">Code</th>
-                        <th class="px-4 py-3 text-left font-medium">Name</th>
-                        <th class="px-4 py-3 text-left font-medium">Company</th>
-                        <th class="px-4 py-3 text-left font-medium">Group</th>
-                        <th class="px-4 py-3 text-left font-medium">Ticket</th>
-                        <th class="px-4 py-3 text-center font-medium">Table</th>
-                        <th class="px-4 py-3 text-center font-medium">Seat</th>
-                        <th class="px-4 py-3 text-center font-medium">Zone</th>
-                        <th class="px-4 py-3 text-center font-medium">Slots</th>
-                        <th class="px-4 py-3 text-center font-medium">Status</th>
-                        <th class="px-4 py-3 text-right font-medium">Actions</th>
+                        <th class="px-2 py-3 text-center w-8 bg-slate-50"><input type="checkbox" id="selectAll" onchange="toggleSelectAll(this)" aria-label="Chọn tất cả" /></th>
+                        <th class="px-4 py-3 text-left font-medium bg-slate-50 cursor-pointer select-none hover:text-slate-700" data-sort="code">Mã <span class="sort-ind" data-col="code"></span></th>
+                        <th class="px-4 py-3 text-left font-medium bg-slate-50 sticky left-0 sm:static cursor-pointer select-none hover:text-slate-700" data-sort="name">Tên <span class="sort-ind" data-col="name"></span></th>
+                        <th class="hidden sm:table-cell px-4 py-3 text-left font-medium bg-slate-50 cursor-pointer select-none hover:text-slate-700" data-sort="group">Nhóm <span class="sort-ind" data-col="group"></span></th>
+                        <th class="px-4 py-3 text-center font-medium bg-slate-50 cursor-pointer select-none hover:text-slate-700" data-sort="slots">Số vé <span class="sort-ind" data-col="slots"></span></th>
+                        <th class="px-4 py-3 text-center font-medium bg-slate-50">QR</th>
+                        <th class="px-4 py-3 text-center font-medium bg-slate-50 cursor-pointer select-none hover:text-slate-700" data-sort="status">Trạng thái <span class="sort-ind" data-col="status"></span></th>
+                        <th class="px-4 py-3 text-right font-medium bg-slate-50">Thao tác</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-100">
-                    @if (Model != null && Model.Any())
-                    {
-                        @foreach (var g in Model)
-                        {
-                            var statusClass = g.CheckinStatus switch {
-                                CheckinStatus.CheckedIn => "bg-green-100 text-green-700",
-                                CheckinStatus.NotCheckedIn => "bg-slate-100 text-slate-600",
-                                CheckinStatus.Cancelled => "bg-red-100 text-red-600",
-                                _ => "bg-slate-100 text-slate-600"
-                            };
-                            <tr class="hover:bg-slate-50">
-                                <td class="px-4 py-3 font-mono text-xs text-slate-500">@g.GuestCode</td>
-                                <td class="px-4 py-3 font-medium text-slate-800">
-                                    @g.FullName
-                                    @if (g.IsVip) { <span class="ml-1 px-1.5 py-0.5 text-[10px] font-semibold bg-amber-100 text-amber-700 rounded">VIP</span> }
-                                </td>
-                                <td class="px-4 py-3 text-slate-600">@g.Company</td>
-                                <td class="px-4 py-3 text-slate-600">@g.GuestGroup</td>
-                                <td class="px-4 py-3 text-slate-600">@g.TicketType</td>
-                                <td class="px-4 py-3 text-center text-slate-600">@g.TableNumber</td>
-                                <td class="px-4 py-3 text-center text-slate-600">@g.SeatNumber</td>
-                                <td class="px-4 py-3 text-center text-slate-600">@g.Zone</td>
-                                <td class="px-4 py-3 text-center text-slate-600">@g.SlotCount</td>
-                                <td class="px-4 py-3 text-center">
-                                    <span class="px-2 py-1 rounded-full text-xs font-medium @statusClass">@g.CheckinStatus</span>
-                                </td>
-                                <td class="px-4 py-3 text-right">
-                                    <div class="flex items-center justify-end gap-1">
-                                        <a asp-action="Edit" asp-route-id="@g.Id" class="p-1.5 rounded hover:bg-slate-100 text-slate-500 hover:text-indigo-600" title="Edit">
-                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
-                                        </a>
-                                        <form asp-action="Delete" asp-route-id="@g.Id" method="post" class="inline" onsubmit="return confirm('Delete this guest?')">
-                                            @Html.AntiForgeryToken()
-                                            <button type="submit" class="p-1.5 rounded hover:bg-slate-100 text-slate-500 hover:text-red-600" title="Delete">
-                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-                                            </button>
-                                        </form>
-                                    </div>
-                                </td>
-                            </tr>
-                        }
-                    }
-                    else
-                    {
-                        <tr><td colspan="11" class="px-4 py-12 text-center text-slate-400">No guests found.</td></tr>
-                    }
-                </tbody>
+                <tbody id="tableBody" class="divide-y divide-slate-100"></tbody>
             </table>
         </div>
-
-        @if (totalPages > 1)
-        {
-            <div class="px-4 py-3 border-t border-slate-100 flex items-center justify-between">
-                <span class="text-sm text-slate-500">Page @(page) of @totalPages</span>
-                <div class="flex gap-1">
-                    @for (int i = 1; i <= totalPages; i++)
-                    {
-                        var activeClass = i == page ? "bg-indigo-600 text-white" : "bg-white text-slate-600 hover:bg-slate-50";
-                        <a asp-action="Index" asp-route-eventId="@eventId" asp-route-page="@i" asp-route-search="@search"
-                           class="px-3 py-1 text-sm rounded border border-slate-200 @activeClass">@i</a>
-                    }
-                </div>
-            </div>
-        }
+        <div id="pagination" class="px-4 py-3 border-t border-slate-100 flex items-center justify-between hidden">
+            <span id="pageInfo" class="text-sm text-slate-500"></span>
+            <div id="pageLinks" class="flex gap-1"></div>
+        </div>
     </div>
 </div>
+
+<!-- QR Modal -->
+<div id="qrModal" class="fixed inset-0 z-50 flex items-center justify-center hidden">
+    <div class="absolute inset-0 bg-black/50" data-close-qr></div>
+    <div class="relative bg-white rounded-2xl shadow-2xl p-6 max-w-xs w-full mx-4 text-center">
+        <h3 id="qrGuestName" class="text-lg font-bold text-slate-800 mb-4"></h3>
+        <img id="qrImage" class="mx-auto mb-4" width="250" height="250" alt="QR Code" />
+        <div class="flex gap-2 justify-center">
+            <a id="qrDownloadLink" download class="px-4 py-2 bg-[#bea680] text-white rounded-lg hover:bg-[#a89470] transition text-sm font-medium">Tải về</a>
+            <button data-close-qr class="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition text-sm font-medium">Đóng</button>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script csp-nonce>
+    const eventId = '@eventId';
+    let currentPage = 1;
+    const esc = s => { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; };
+    const statusClass = { CheckedIn: 'bg-green-100 text-green-700', NotCheckedIn: 'bg-slate-100 text-slate-600', Cancelled: 'bg-red-100 text-red-600', 0: 'bg-slate-100 text-slate-600', 1: 'bg-green-100 text-green-700', 2: 'bg-red-100 text-red-600' };
+    const statusName = { CheckedIn: 'Đã check-in', NotCheckedIn: 'Chưa check-in', Cancelled: 'Đã hủy', 0: 'Chưa check-in', 1: 'Đã check-in', 2: 'Đã hủy' };
+
+    const searchInput = document.getElementById('searchInput');
+    const statusFilter = document.getElementById('statusFilter');
+
+    const groupFilter = document.getElementById('groupFilter');
+    let debounceTimer;
+    searchInput.addEventListener('input', () => { clearTimeout(debounceTimer); debounceTimer = setTimeout(() => { currentPage = 1; loadData(); }, 300); });
+    groupFilter.addEventListener('input', () => { clearTimeout(debounceTimer); debounceTimer = setTimeout(() => { currentPage = 1; loadData(); }, 300); });
+    statusFilter.addEventListener('change', () => { currentPage = 1; loadData(); });
+
+    // Sort state (kept in memory per page load; persisted per event in localStorage below).
+    let sortBy = null, sortDesc = false;
+
+    async function loadData() {
+        const params = new URLSearchParams({ eventId, page: currentPage, size: 20 });
+        const search = searchInput.value.trim();
+        const group = groupFilter.value.trim();
+        const status = statusFilter.value;
+        const checkinFrom = document.getElementById('checkinFrom')._flatpickr?.selectedDates[0];
+        const checkinTo = document.getElementById('checkinTo')._flatpickr?.selectedDates[0];
+        if (search) params.set('search', search);
+        if (group) params.set('group', group);
+        if (status) params.set('status', status);
+        if (sortBy) { params.set('sortBy', sortBy); params.set('sortDesc', sortDesc); }
+        if (checkinFrom) params.set('checkinFrom', checkinFrom.toISOString());
+        if (checkinTo) params.set('checkinTo', checkinTo.toISOString());
+
+        const tbody = document.getElementById('tableBody');
+        renderSkeletonRows(tbody, { rows: 8, cols: 8 });
+
+        let json;
+        try {
+            const res = await fetch('/api/guests/by-event?' + params);
+            json = await res.json();
+        } catch (e) {
+            tbody.innerHTML = `<tr><td colspan="8" class="px-4 py-12 text-center">
+                <div class="text-red-500 mb-2">Không tải được danh sách khách mời</div>
+                <button class="text-sm text-[#bea680] underline" onclick="loadData()">Thử lại</button>
+            </td></tr>`;
+            return;
+        }
+
+        if (!json.data || json.data.length === 0) {
+            const hasFilters = search || group || status;
+            tbody.innerHTML = `<tr><td colspan="8" class="px-4 py-12 text-center text-slate-400">
+                ${hasFilters
+                    ? 'Không tìm thấy khách mời phù hợp bộ lọc.'
+                    : `<div class="mb-3">Chưa có khách mời nào cho sự kiện này.</div>
+                       <div class="flex gap-2 justify-center">
+                         <a href="/Guests/Create?eventId=${eventId}" class="inline-flex items-center gap-2 px-4 py-2 bg-[#bea680] text-white rounded-lg text-sm font-medium hover:bg-[#a88e6a]">+ Thêm khách</a>
+                         <a href="/Guests/Import?eventId=${eventId}" class="inline-flex items-center gap-2 px-4 py-2 bg-white border border-[#bea680] text-[#bea680] rounded-lg text-sm font-medium hover:bg-[#f5f0e8]">Import Excel</a>
+                       </div>`
+                }
+            </td></tr>`;
+            document.getElementById('pagination').classList.add('hidden');
+            return;
+        }
+
+        tbody.innerHTML = json.data.map(g => {
+            const badge = statusClass[g.checkinStatus] || 'bg-slate-100 text-slate-600';
+            return `<tr class="hover:bg-slate-50">
+                <td class="px-2 py-3 text-center"><input type="checkbox" class="guest-cb" value="${g.id}" onchange="updateBulkBar()" /></td>
+                <td class="px-4 py-3 font-mono text-xs text-slate-500">${esc(g.guestCode)}</td>
+                <td class="px-4 py-3 font-medium text-slate-800"><a href="/Guests/${eventId}/Details/${g.id}" class="hover:text-[#bea680] hover:underline">${esc(g.fullName)}</a></td>
+                <td class="hidden sm:table-cell px-4 py-3 text-slate-500 text-xs">${esc(g.guestGroup || '')}</td>
+                <td class="px-4 py-3 text-center text-slate-600">${g.slotCount}</td>
+                <td class="px-4 py-3 text-center">
+                    <button data-show-qr="${g.id}" data-guest-name="${esc(g.fullName)}" class="p-1 rounded hover:bg-slate-100 text-green-600" title="Xem QR">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/></svg>
+                    </button>
+                </td>
+                <td class="px-4 py-3 text-center"><span class="px-2 py-1 rounded-full text-xs font-medium ${badge}">${statusName[g.checkinStatus] || g.checkinStatus}</span></td>
+                <td class="px-4 py-3 text-right">
+                    <div class="flex items-center justify-end gap-1">
+                        <a href="/Guests/${eventId}/Edit/${g.id}" class="p-1.5 rounded hover:bg-slate-100 text-slate-500 hover:text-[#bea680]" title="Sửa">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                        </a>
+                        ${(g.checkinStatus === 'NotCheckedIn' || g.checkinStatus === 0) ? '<button onclick="cancelGuest(\x27' + g.id + '\x27, this)" class="p-1.5 rounded hover:bg-red-50 text-slate-400 hover:text-red-600" title="Hủy khách"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg></button>' : ''}
+                    </div>
+                </td>
+            </tr>`;
+        }).join('');
+
+        const pg = document.getElementById('pagination');
+        if (json.totalPages > 1) {
+            pg.classList.remove('hidden');
+            document.getElementById('pageInfo').textContent = `Trang ${json.page} / ${json.totalPages}`;
+            const links = document.getElementById('pageLinks');
+            links.innerHTML = '';
+            for (let i = Math.max(1, json.page - 3); i <= Math.min(json.totalPages, json.page + 3); i++) {
+                const btn = document.createElement('button');
+                btn.textContent = i;
+                btn.className = `px-3 py-1 text-sm rounded border border-slate-200 ${i === json.page ? 'bg-[#bea680] text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`;
+                btn.onclick = () => { currentPage = i; loadData(); };
+                links.appendChild(btn);
+            }
+        } else {
+            pg.classList.add('hidden');
+        }
+    }
+
+    // Event delegation for QR buttons and close
+    document.addEventListener('click', (e) => {
+        const qrBtn = e.target.closest('[data-show-qr]');
+        if (qrBtn) {
+            const guestId = qrBtn.dataset.showQr;
+            const guestName = qrBtn.dataset.guestName;
+            const url = '/api/guests/qr-image?guestId=' + guestId;
+            document.getElementById('qrGuestName').textContent = guestName;
+            document.getElementById('qrImage').src = url;
+            document.getElementById('qrDownloadLink').href = url;
+            document.getElementById('qrDownloadLink').download = guestName.replace(/\s+/g, '_') + '_QR.png';
+            document.getElementById('qrModal').classList.remove('hidden');
+            return;
+        }
+        if (e.target.closest('[data-close-qr]')) {
+            document.getElementById('qrModal').classList.add('hidden');
+        }
+    });
+
+    function getSelectedIds() { return [...document.querySelectorAll('.guest-cb:checked')].map(cb => cb.value); }
+    function updateBulkBar() {
+        const ids = getSelectedIds();
+        const bar = document.getElementById('bulkBar');
+        if (ids.length > 0) { bar.classList.remove('hidden'); document.getElementById('bulkCount').textContent = ids.length + ' khách đã chọn'; }
+        else { bar.classList.add('hidden'); }
+    }
+    function toggleSelectAll(master) { document.querySelectorAll('.guest-cb').forEach(cb => { cb.checked = master.checked; }); updateBulkBar(); }
+    function clearSelection() { document.querySelectorAll('.guest-cb').forEach(cb => cb.checked = false); document.getElementById('selectAll').checked = false; updateBulkBar(); }
+
+    async function bulkAction(action) {
+        const ids = getSelectedIds();
+        if (ids.length === 0) return;
+
+        const verb = action === 'delete' ? 'Xoá' : 'Huỷ';
+        const detail = action === 'delete'
+            ? `${ids.length} khách mời sẽ bị xoá. QR của họ không còn quét được.`
+            : `${ids.length} khách mời sẽ bị huỷ và QR bị thu hồi.`;
+
+        // Destructive bulk ops with >50 rows require typing XACNHAN to prevent mass-click accidents.
+        let ok;
+        if (ids.length > 50) {
+            ok = await showTypeToConfirm({
+                title: `${verb} ${ids.length} khách mời`,
+                message: detail + ' Thao tác không thể hoàn tác.',
+                phrase: 'XACNHAN',
+                confirmText: `${verb} ${ids.length} khách`
+            });
+        } else {
+            ok = await showConfirm({
+                title: `${verb} ${ids.length} khách mời`,
+                message: detail,
+                type: 'danger',
+                confirmText: verb
+            });
+        }
+        if (!ok) return;
+
+        const csrfToken = document.querySelector('input[name="__RequestVerificationToken"]')?.value;
+        const url = action === 'delete' ? '/api/guests/bulk-delete' : '/api/guests/bulk-cancel';
+        try {
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...(csrfToken ? { 'RequestVerificationToken': csrfToken } : {}) },
+                body: JSON.stringify({ eventId, guestIds: ids })
+            });
+            const json = await res.json();
+            if (json.success) {
+                clearSelection();
+                loadData();
+                showToast(json.message || `Đã ${verb.toLowerCase()} ${ids.length} khách`, 'success');
+            } else {
+                showToast(json.message || 'Lỗi', 'error');
+            }
+        } catch(e) { showToast('Lỗi kết nối', 'error'); }
+    }
+
+    async function cancelGuest(guestId, btn) {
+        const ok = await showConfirm({
+            title: 'Huỷ khách mời',
+            message: 'QR code của khách sẽ bị thu hồi và không quét được nữa.',
+            type: 'danger',
+            confirmText: 'Huỷ khách'
+        });
+        if (!ok) return;
+        const csrfToken = document.querySelector('input[name="__RequestVerificationToken"]')?.value;
+        try {
+            const res = await fetch('/api/guests/cancel', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...(csrfToken ? { 'RequestVerificationToken': csrfToken } : {}) },
+                body: JSON.stringify({ guestId })
+            });
+            const json = await res.json();
+            if (json.success) { loadData(); showToast('Đã huỷ khách mời', 'success'); }
+            else { showToast(json.message || 'Lỗi', 'error'); }
+        } catch(e) { showToast('Lỗi kết nối', 'error'); }
+    }
+
+    // -----------------------------------------------------------------
+    // Sort click headers — toggle between null → asc → desc → null
+    // -----------------------------------------------------------------
+    document.querySelectorAll('th[data-sort]').forEach(th => {
+        th.addEventListener('click', () => {
+            const col = th.dataset.sort;
+            if (sortBy !== col) { sortBy = col; sortDesc = false; }
+            else if (!sortDesc) { sortDesc = true; }
+            else { sortBy = null; sortDesc = false; }
+            updateSortIndicators();
+            currentPage = 1;
+            loadData();
+        });
+    });
+    function updateSortIndicators() {
+        document.querySelectorAll('.sort-ind').forEach(s => {
+            if (s.dataset.col === sortBy) s.textContent = sortDesc ? ' ↓' : ' ↑';
+            else s.textContent = '';
+        });
+    }
+
+    // -----------------------------------------------------------------
+    // Date range pickers (flatpickr already loaded in _Layout)
+    // -----------------------------------------------------------------
+    flatpickr('#checkinFrom', { enableTime: true, dateFormat: 'd/m/Y H:i', locale: { firstDayOfWeek: 1 }, onChange: () => { currentPage = 1; loadData(); } });
+    flatpickr('#checkinTo', { enableTime: true, dateFormat: 'd/m/Y H:i', locale: { firstDayOfWeek: 1 }, onChange: () => { currentPage = 1; loadData(); } });
+
+    // -----------------------------------------------------------------
+    // Clear all filters
+    // -----------------------------------------------------------------
+    document.getElementById('clearFilters').addEventListener('click', () => {
+        searchInput.value = '';
+        groupFilter.value = '';
+        statusFilter.value = '';
+        document.getElementById('checkinFrom')._flatpickr?.clear();
+        document.getElementById('checkinTo')._flatpickr?.clear();
+        sortBy = null; sortDesc = false;
+        updateSortIndicators();
+        currentPage = 1;
+        loadData();
+    });
+
+    // -----------------------------------------------------------------
+    // Saved filter presets (localStorage per event)
+    // -----------------------------------------------------------------
+    const savedKey = `guest-filters:${eventId}`;
+    function getCurrentFilterState() {
+        const from = document.getElementById('checkinFrom')._flatpickr?.selectedDates[0];
+        const to = document.getElementById('checkinTo')._flatpickr?.selectedDates[0];
+        return {
+            search: searchInput.value.trim(),
+            group: groupFilter.value.trim(),
+            status: statusFilter.value,
+            sortBy, sortDesc,
+            checkinFrom: from ? from.toISOString() : null,
+            checkinTo: to ? to.toISOString() : null
+        };
+    }
+    function loadSavedFilters() {
+        try { return JSON.parse(localStorage.getItem(savedKey) || '[]'); } catch { return []; }
+    }
+    function renderSavedChips() {
+        const container = document.getElementById('savedFilterChips');
+        const saved = loadSavedFilters();
+        container.innerHTML = saved.length === 0
+            ? '<span class="text-xs text-slate-300">(chưa có)</span>'
+            : saved.map((f, i) => `
+                <span class="inline-flex items-center gap-1 px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded text-xs cursor-pointer" data-saved-idx="${i}">
+                    <span>${f.name}</span>
+                    <button class="text-slate-400 hover:text-red-600" data-saved-del="${i}" title="Xoá">×</button>
+                </span>`).join('');
+    }
+    document.getElementById('saveCurrentFilter').addEventListener('click', async () => {
+        const state = getCurrentFilterState();
+        if (!state.search && !state.group && !state.status && !state.sortBy) {
+            showToast('Chưa có filter nào để lưu', 'info');
+            return;
+        }
+        const name = prompt('Tên bộ lọc:');
+        if (!name) return;
+        const saved = loadSavedFilters();
+        saved.push({ name, ...state });
+        localStorage.setItem(savedKey, JSON.stringify(saved));
+        renderSavedChips();
+        showToast('Đã lưu bộ lọc', 'success');
+    });
+    document.getElementById('savedFilterChips').addEventListener('click', (e) => {
+        const delBtn = e.target.closest('[data-saved-del]');
+        if (delBtn) {
+            e.stopPropagation();
+            const idx = parseInt(delBtn.dataset.savedDel);
+            const saved = loadSavedFilters();
+            saved.splice(idx, 1);
+            localStorage.setItem(savedKey, JSON.stringify(saved));
+            renderSavedChips();
+            return;
+        }
+        const chip = e.target.closest('[data-saved-idx]');
+        if (chip) {
+            const idx = parseInt(chip.dataset.savedIdx);
+            const f = loadSavedFilters()[idx];
+            if (!f) return;
+            searchInput.value = f.search || '';
+            groupFilter.value = f.group || '';
+            statusFilter.value = f.status || '';
+            sortBy = f.sortBy || null;
+            sortDesc = !!f.sortDesc;
+            // Restore date range into flatpickr instances.
+            const fromFp = document.getElementById('checkinFrom')._flatpickr;
+            const toFp = document.getElementById('checkinTo')._flatpickr;
+            if (f.checkinFrom && fromFp) fromFp.setDate(new Date(f.checkinFrom), false);
+            else fromFp?.clear(false);
+            if (f.checkinTo && toFp) toFp.setDate(new Date(f.checkinTo), false);
+            else toFp?.clear(false);
+            updateSortIndicators();
+            currentPage = 1;
+            loadData();
+        }
+    });
+    renderSavedChips();
+
+    // -----------------------------------------------------------------
+    // Bulk update group — prompt for new group name, POST, reload
+    // -----------------------------------------------------------------
+    async function bulkUpdateGroup() {
+        const ids = getSelectedIds();
+        if (ids.length === 0) return;
+        const newGroup = prompt(`Đổi nhóm cho ${ids.length} khách (để trống để xoá nhóm):`);
+        if (newGroup === null) return; // user cancelled
+
+        const csrfToken = document.querySelector('input[name="__RequestVerificationToken"]')?.value;
+        try {
+            const res = await fetch('/api/guests/bulk-update-group', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...(csrfToken ? { 'RequestVerificationToken': csrfToken } : {}) },
+                body: JSON.stringify({ eventId, guestIds: ids, newGroup: newGroup.trim() })
+            });
+            const json = await res.json();
+            if (json.success) {
+                clearSelection();
+                loadData();
+                showToast(json.message || `Đã đổi nhóm ${ids.length} khách`, 'success');
+            } else {
+                showToast(json.message || 'Lỗi', 'error');
+            }
+        } catch(e) { showToast('Lỗi kết nối', 'error'); }
+    }
+
+    if (eventId) loadData();
+</script>
+}

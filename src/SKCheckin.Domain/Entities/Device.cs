@@ -12,4 +12,7 @@ public class Device : BaseEntity
     public DeviceStatus Status { get; set; } = DeviceStatus.Offline;
     public string? UserAgent { get; set; }
     public string? IpAddress { get; set; }
+
+    // Navigation
+    public User? LastUser { get; set; }
 }

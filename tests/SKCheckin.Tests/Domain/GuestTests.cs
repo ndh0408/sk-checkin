@@ -21,53 +21,21 @@ public class GuestTests
     public void CanCheckin_NotCheckedIn_ReturnsTrue()
     {
         var guest = new Guest { CheckinStatus = CheckinStatus.NotCheckedIn };
-        Assert.True(guest.CanCheckin(1, false));
+        Assert.True(guest.CanCheckin());
     }
 
     [Fact]
-    public void CanCheckin_AlreadyCheckedIn_SingleCheckin_ReturnsFalse()
+    public void CanCheckin_AlreadyCheckedIn_ReturnsFalse()
     {
         var guest = new Guest { CheckinStatus = CheckinStatus.CheckedIn };
-        Assert.False(guest.CanCheckin(1, false));
+        Assert.False(guest.CanCheckin());
     }
 
     [Fact]
     public void CanCheckin_Cancelled_ReturnsFalse()
     {
         var guest = new Guest { CheckinStatus = CheckinStatus.Cancelled };
-        Assert.False(guest.CanCheckin(1, false));
-    }
-
-    [Fact]
-    public void CanCheckin_MultipleAllowed_UnderMax_ReturnsTrue()
-    {
-        var guest = new Guest { CheckinStatus = CheckinStatus.CheckedIn };
-        // No valid checkins in collection yet
-        Assert.True(guest.CanCheckin(3, true));
-    }
-
-    [Fact]
-    public void CanCheckin_MultipleAllowed_AtMax_ReturnsFalse()
-    {
-        var guest = new Guest { CheckinStatus = CheckinStatus.CheckedIn };
-        // Add 3 valid checkins
-        guest.Checkins.Add(new Checkin { IsValid = true });
-        guest.Checkins.Add(new Checkin { IsValid = true });
-        guest.Checkins.Add(new Checkin { IsValid = true });
-
-        Assert.False(guest.CanCheckin(3, true));
-    }
-
-    [Fact]
-    public void CanCheckin_MultipleAllowed_InvalidCheckinsNotCounted()
-    {
-        var guest = new Guest { CheckinStatus = CheckinStatus.CheckedIn };
-        guest.Checkins.Add(new Checkin { IsValid = true });
-        guest.Checkins.Add(new Checkin { IsValid = false }); // invalid, should not count
-        guest.Checkins.Add(new Checkin { IsValid = true });
-
-        // 2 valid out of max 3 → still allowed
-        Assert.True(guest.CanCheckin(3, true));
+        Assert.False(guest.CanCheckin());
     }
 
     [Fact]

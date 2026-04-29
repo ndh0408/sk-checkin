@@ -1,0 +1,109 @@
+@{
+    ViewData["Title"] = "Hoạt động của tôi";
+    ViewBag.Breadcrumbs = new (string, string?)[]
+    {
+        ("Hồ sơ cá nhân", Url.Action("Profile", "Auth")),
+        ("Hoạt động của tôi", null)
+    };
+}
+
+<div class="max-w-4xl space-y-4">
+    <partial name="_Breadcrumbs" />
+
+    <div>
+        <h2 class="text-xl font-bold text-slate-800">Hoạt động của tôi</h2>
+        <p class="text-sm text-slate-500 mt-0.5">Mọi thao tác bạn đã làm trong hệ thống, sắp xếp theo thời gian mới nhất.</p>
+    </div>
+
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+        <div class="flex flex-col sm:flex-row gap-3 flex-wrap">
+            <select id="actionFilter" class="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white">
+                <option value="">Tất cả hành động</option>
+                <option value="Login">Đăng nhập</option>
+                <option value="CreateGuest">Tạo khách</option>
+                <option value="UpdateGuest">Sửa khách</option>
+                <option value="DeleteGuest">Xoá khách</option>
+                <option value="UpdateSeat">Xếp ghế</option>
+                <option value="Checkin">Check-in</option>
+                <option value="BulkDelete">Xoá hàng loạt</option>
+                <option value="BulkCancel">Huỷ hàng loạt</option>
+                <option value="BulkUpdateGroup">Đổi nhóm</option>
+            </select>
+            <input type="text" id="dateFrom" placeholder="Từ..." class="w-36 px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+            <input type="text" id="dateTo" placeholder="Đến..." class="w-36 px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+        </div>
+    </div>
+
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200">
+        <div id="activityList" class="divide-y divide-slate-100"></div>
+        <div id="pagination" class="px-4 py-3 border-t border-slate-100 flex items-center justify-between hidden">
+            <span id="pageInfo" class="text-sm text-slate-500"></span>
+            <div id="pageLinks" class="flex gap-1"></div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script csp-nonce>
+        let currentPage = 1;
+        const esc = s => { const d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; };
+        const actionFilter = document.getElementById('actionFilter');
+
+        async function loadActivity() {
+            const container = document.getElementById('activityList');
+            container.innerHTML = '<div class="p-12 text-center text-slate-400">Đang tải...</div>';
+
+            const params = new URLSearchParams({ page: currentPage, pageSize: 30 });
+            if (actionFilter.value) params.set('actionType', actionFilter.value);
+            const from = document.getElementById('dateFrom')._flatpickr?.selectedDates[0];
+            const to = document.getElementById('dateTo')._flatpickr?.selectedDates[0];
+            if (from) params.set('fromDate', from.toISOString());
+            if (to) params.set('toDate', to.toISOString());
+
+            try {
+                const res = await fetch('/api/audit/my?' + params);
+                const json = await res.json();
+                if (!json.data || json.data.length === 0) {
+                    container.innerHTML = '<div class="p-12 text-center text-slate-400">Chưa có hoạt động nào.</div>';
+                    document.getElementById('pagination').classList.add('hidden');
+                    return;
+                }
+                container.innerHTML = json.data.map(log => `
+                    <div class="flex items-start gap-3 px-5 py-3">
+                        <div class="w-2 h-2 mt-2 rounded-full ${log.action === 'Checkin' ? 'bg-green-500' : log.action.startsWith('Delete') || log.action.startsWith('Cancel') ? 'bg-red-500' : 'bg-slate-400'}"></div>
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="font-medium text-slate-800">${esc(log.actionName)}</span>
+                                <span class="text-xs text-slate-400">${esc(log.timestamp)}</span>
+                            </div>
+                            <div class="text-xs text-slate-600 mt-0.5">${esc(log.eventName)}${log.detail ? ' — ' + esc(log.detail) : ''}</div>
+                        </div>
+                    </div>
+                `).join('');
+
+                const pg = document.getElementById('pagination');
+                if (json.totalPages > 1) {
+                    pg.classList.remove('hidden');
+                    document.getElementById('pageInfo').textContent = `Trang ${json.page} / ${json.totalPages}`;
+                    const links = document.getElementById('pageLinks');
+                    links.innerHTML = '';
+                    for (let i = Math.max(1, json.page - 3); i <= Math.min(json.totalPages, json.page + 3); i++) {
+                        const btn = document.createElement('button');
+                        btn.textContent = i;
+                        btn.className = `px-3 py-1 text-sm rounded border border-slate-200 ${i === json.page ? 'bg-[#bea680] text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`;
+                        btn.onclick = () => { currentPage = i; loadActivity(); };
+                        links.appendChild(btn);
+                    }
+                } else { pg.classList.add('hidden'); }
+            } catch (e) {
+                container.innerHTML = '<div class="p-12 text-center text-red-500">Lỗi tải dữ liệu.</div>';
+            }
+        }
+
+        actionFilter.addEventListener('change', () => { currentPage = 1; loadActivity(); });
+        flatpickr('#dateFrom', { dateFormat: 'd/m/Y', onChange: () => { currentPage = 1; loadActivity(); } });
+        flatpickr('#dateTo', { dateFormat: 'd/m/Y', onChange: () => { currentPage = 1; loadActivity(); } });
+
+        loadActivity();
+    </script>
+}

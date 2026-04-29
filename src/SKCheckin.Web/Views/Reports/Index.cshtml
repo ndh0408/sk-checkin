@@ -1,5 +1,5 @@
 @{
-    ViewData["Title"] = "Reports";
+    ViewData["Title"] = "Báo cáo";
     var events = ViewBag.Events as IEnumerable<SKCheckin.Application.Features.Events.DTOs.EventSummaryDto>;
     var stats = ViewBag.Stats as SKCheckin.Application.Features.Checkins.DTOs.CheckinStatsDto;
     var checkins = ViewBag.Checkins as IEnumerable<SKCheckin.Application.Features.Checkins.DTOs.RecentCheckinDto>;
@@ -7,15 +7,36 @@
 }
 
 <div class="space-y-6">
+    @if (selectedEventId.HasValue)
+    {
+        <a asp-controller="Events" asp-action="Details" asp-route-id="@selectedEventId" class="inline-flex items-center gap-1 text-sm text-[#bea680] hover:text-[#a89470]">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
+            Quay lại sự kiện
+        </a>
+    }
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <h2 class="text-xl font-bold text-slate-800">Reports</h2>
+        <h2 class="text-xl font-bold text-slate-800">Báo cáo</h2>
+        <a asp-action="Compare" class="inline-flex items-center gap-2 px-3 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+            So sánh sự kiện
+        </a>
+    </div>
+
+    <!-- Trend chart: last 10 events attendance rate -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+        <div class="flex items-center justify-between mb-4">
+            <h3 class="text-sm font-semibold text-slate-700">Xu hướng tỷ lệ check-in theo sự kiện</h3>
+            <span id="trendHint" class="text-xs text-slate-400">10 sự kiện gần nhất</span>
+        </div>
+        <canvas id="trendChart" height="90"></canvas>
+        <div id="trendEmpty" class="hidden text-center py-8 text-slate-400 text-sm">Chưa có dữ liệu sự kiện để vẽ biểu đồ.</div>
     </div>
 
     <!-- Event Selector -->
     <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
         <form method="get" class="flex flex-col sm:flex-row gap-3">
-            <select name="eventId" class="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
-                <option value="">-- Select Event --</option>
+            <select name="eventId" class="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-[#bea680] outline-none">
+                <option value="">-- Chọn sự kiện --</option>
                 @if (events != null)
                 {
                     @foreach (var ev in events)
@@ -24,7 +45,7 @@
                     }
                 }
             </select>
-            <button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition text-sm font-medium">View Report</button>
+            <button type="submit" class="px-4 py-2 bg-[#bea680] text-white rounded-lg hover:bg-[#a89470] transition text-sm font-medium">Xem báo cáo</button>
         </form>
     </div>
 
@@ -33,77 +54,66 @@
         <!-- Summary Stats -->
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
-                <p class="text-sm text-slate-500">Total Guests</p>
+                <p class="text-sm text-slate-500">Tổng khách mời</p>
                 <p class="text-2xl font-bold text-blue-600 mt-1">@stats.TotalGuests</p>
             </div>
             <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
-                <p class="text-sm text-slate-500">Checked In</p>
+                <p class="text-sm text-slate-500">Đã check-in</p>
                 <p class="text-2xl font-bold text-green-600 mt-1">@stats.CheckedInGuests</p>
             </div>
             <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
-                <p class="text-sm text-slate-500">Not Checked In</p>
+                <p class="text-sm text-slate-500">Chưa check-in</p>
                 <p class="text-2xl font-bold text-amber-600 mt-1">@stats.NotCheckedIn</p>
             </div>
             <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
-                <p class="text-sm text-slate-500">Rate</p>
+                <p class="text-sm text-slate-500">Tỉ lệ</p>
                 <p class="text-2xl font-bold text-purple-600 mt-1">@(stats.TotalGuests > 0 ? (int)Math.Round((double)stats.CheckedInGuests / stats.TotalGuests * 100) : 0)%</p>
             </div>
         </div>
 
-        <!-- By Group -->
-        @if (stats.ByGroup.Any())
-        {
-            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
-                <h3 class="text-sm font-semibold text-slate-700 mb-3">By Group</h3>
-                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                    @foreach (var g in stats.ByGroup)
-                    {
-                        <div class="bg-slate-50 rounded-lg p-3">
-                            <p class="text-xs text-slate-500">@g.Key</p>
-                            <p class="text-lg font-bold text-slate-800">@g.Value</p>
-                        </div>
-                    }
-                </div>
-            </div>
-        }
-
         <!-- Check-in History -->
         <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-                <h3 class="text-sm font-semibold text-slate-700">Check-in History</h3>
-                <a href="/api/reports/export?eventId=@selectedEventId" class="text-sm text-indigo-600 hover:text-indigo-700 font-medium">Export CSV</a>
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2">
+                <div class="flex items-center gap-3">
+                    <h3 class="text-sm font-semibold text-slate-700">Lịch sử check-in</h3>
+                    <span id="visibleCount" class="text-xs text-slate-400"></span>
+                </div>
+                <div class="flex gap-2 items-center">
+                    <div class="inline-flex rounded-lg border border-slate-200 overflow-hidden text-xs" role="tablist">
+                        <button type="button" data-range="15" class="range-btn px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-600 border-r border-slate-200">15 phút đầu</button>
+                        <button type="button" data-range="60" class="range-btn px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-600 border-r border-slate-200">1 giờ đầu</button>
+                        <button type="button" data-range="peak" class="range-btn px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-600 border-r border-slate-200">Giờ cao điểm</button>
+                        <button type="button" data-range="all" class="range-btn px-3 py-1.5 bg-[#bea680] text-white">Tất cả</button>
+                    </div>
+                    <a href="/api/reports/export?eventId=@selectedEventId" class="text-sm text-[#bea680] hover:text-[#a89470] font-medium">Xuất CSV</a>
+                </div>
             </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-sm">
                     <thead class="bg-slate-50 text-slate-500 text-xs uppercase">
                         <tr>
-                            <th class="px-4 py-3 text-left font-medium">Guest</th>
-                            <th class="px-4 py-3 text-left font-medium">Company</th>
-                            <th class="px-4 py-3 text-left font-medium">Group</th>
-                            <th class="px-4 py-3 text-left font-medium">Gate</th>
-                            <th class="px-4 py-3 text-left font-medium">Time</th>
+                            <th class="px-4 py-3 text-left font-medium">Khách</th>
+                            <th class="px-4 py-3 text-center font-medium">Số vé</th>
+                            <th class="px-4 py-3 text-left font-medium">Số ghế</th>
+                            <th class="px-4 py-3 text-left font-medium">Thời gian</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-slate-100">
+                    <tbody id="checkinRows" class="divide-y divide-slate-100">
                         @if (checkins != null)
                         {
                             @foreach (var c in checkins)
                             {
-                                <tr class="hover:bg-slate-50">
-                                    <td class="px-4 py-3 font-medium text-slate-800">
-                                        @c.FullName
-                                        @if (c.IsVip) { <span class="ml-1 px-1.5 py-0.5 text-[10px] font-semibold bg-amber-100 text-amber-700 rounded">VIP</span> }
-                                    </td>
-                                    <td class="px-4 py-3 text-slate-600">@c.Company</td>
-                                    <td class="px-4 py-3 text-slate-600">@c.GuestGroup</td>
-                                    <td class="px-4 py-3 text-slate-600">@c.Gate</td>
-                                    <td class="px-4 py-3 text-slate-500">@c.CheckinTime.ToString("MMM dd HH:mm:ss")</td>
+                                <tr class="hover:bg-slate-50" data-checkin-time="@c.CheckinTime.ToString("O")">
+                                    <td class="px-4 py-3 font-medium text-slate-800">@c.FullName</td>
+                                    <td class="px-4 py-3 text-center text-slate-600">@c.SlotCount</td>
+                                    <td class="px-4 py-3 text-slate-600">@c.SeatNumber</td>
+                                    <td class="px-4 py-3 text-slate-500">@c.CheckinTime.AddHours(7).ToString("dd/MM HH:mm:ss")</td>
                                 </tr>
                             }
                         }
                         else
                         {
-                            <tr><td colspan="5" class="px-4 py-12 text-center text-slate-400">No check-in history.</td></tr>
+                            <tr><td colspan="4" class="px-4 py-12 text-center text-slate-400">Chưa có lịch sử check-in.</td></tr>
                         }
                     </tbody>
                 </table>
@@ -112,6 +122,165 @@
     }
     else if (selectedEventId == null)
     {
-        <div class="text-center py-16 text-slate-400">Select an event to view reports.</div>
+        <div class="text-center py-16 text-slate-400">Chọn sự kiện để xem báo cáo.</div>
     }
 </div>
+
+@section Scripts {
+    <script csp-nonce>
+        // -----------------------------------------------------------------
+        // Trend chart — last 10 events, attendance rate line + bar combo.
+        // Pulls from /api/events ordered by date desc, reverses for chronological x-axis.
+        // -----------------------------------------------------------------
+        (async function loadTrendChart() {
+            const canvas = document.getElementById('trendChart');
+            const empty = document.getElementById('trendEmpty');
+            if (!canvas) return;
+            try {
+                const res = await fetch('/api/events?pageSize=10&sortBy=date&sortDesc=true');
+                const json = await res.json();
+                const events = (json.data || []).slice().reverse(); // chronological
+                if (events.length === 0) {
+                    canvas.style.display = 'none';
+                    empty.classList.remove('hidden');
+                    return;
+                }
+                const labels = events.map(e => {
+                    const d = new Date(e.eventDate);
+                    return d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
+                });
+                const attendanceRate = events.map(e => e.checkinPercentage ?? 0);
+                const totalGuests = events.map(e => e.totalGuests ?? 0);
+
+                new Chart(canvas, {
+                    type: 'bar',
+                    data: {
+                        labels,
+                        datasets: [
+                            {
+                                type: 'line',
+                                label: 'Tỷ lệ check-in (%)',
+                                data: attendanceRate,
+                                borderColor: '#bea680',
+                                backgroundColor: 'rgba(190,166,128,0.15)',
+                                fill: true,
+                                tension: 0.3,
+                                yAxisID: 'y',
+                                pointRadius: 4,
+                                pointBackgroundColor: '#bea680'
+                            },
+                            {
+                                type: 'bar',
+                                label: 'Tổng khách',
+                                data: totalGuests,
+                                backgroundColor: 'rgba(148,163,184,0.4)',
+                                borderColor: 'rgb(148,163,184)',
+                                borderWidth: 1,
+                                yAxisID: 'y1'
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        interaction: { mode: 'index', intersect: false },
+                        plugins: {
+                            legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
+                            tooltip: {
+                                callbacks: {
+                                    title: (items) => {
+                                        const idx = items[0].dataIndex;
+                                        return events[idx].eventName;
+                                    },
+                                    afterBody: (items) => {
+                                        const idx = items[0].dataIndex;
+                                        return `Đã check-in: ${events[idx].checkedInCount} / ${events[idx].totalGuests}`;
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            y: {
+                                type: 'linear', position: 'left',
+                                min: 0, max: 100,
+                                title: { display: true, text: 'Tỷ lệ (%)' },
+                                ticks: { callback: v => v + '%' }
+                            },
+                            y1: {
+                                type: 'linear', position: 'right',
+                                min: 0,
+                                title: { display: true, text: 'Số khách' },
+                                grid: { drawOnChartArea: false }
+                            }
+                        }
+                    }
+                });
+            } catch (e) {
+                canvas.style.display = 'none';
+                empty.textContent = 'Không tải được dữ liệu biểu đồ.';
+                empty.classList.remove('hidden');
+            }
+        })();
+
+        // Client-side time-range filter for the check-in history table. Rows carry
+        // data-checkin-time in ISO format; buttons slice by "minutes from first checkin".
+        (function setupRangeFilter() {
+            const rows = Array.from(document.querySelectorAll('#checkinRows tr[data-checkin-time]'));
+            if (rows.length === 0) return;
+            const times = rows.map(r => new Date(r.dataset.checkinTime).getTime()).sort((a, b) => a - b);
+            const firstTime = times[0];
+            const countEl = document.getElementById('visibleCount');
+
+            function apply(range) {
+                let visible = 0;
+                if (range === 'all') {
+                    rows.forEach(r => { r.style.display = ''; visible++; });
+                } else if (range === 'peak') {
+                    // Peak = busiest 10-minute window. Count checkins per minute, find max.
+                    const buckets = new Map();
+                    times.forEach(t => {
+                        const minute = Math.floor(t / 60000);
+                        buckets.set(minute, (buckets.get(minute) || 0) + 1);
+                    });
+                    // Sliding 10-min window to find peak start
+                    let peakStart = 0, peakCount = 0;
+                    for (const [minute] of buckets) {
+                        let sum = 0;
+                        for (let i = 0; i < 10; i++) sum += buckets.get(minute + i) || 0;
+                        if (sum > peakCount) { peakCount = sum; peakStart = minute; }
+                    }
+                    const fromMs = peakStart * 60000;
+                    const toMs = (peakStart + 10) * 60000;
+                    rows.forEach(r => {
+                        const t = new Date(r.dataset.checkinTime).getTime();
+                        const show = t >= fromMs && t < toMs;
+                        r.style.display = show ? '' : 'none';
+                        if (show) visible++;
+                    });
+                } else {
+                    const mins = parseInt(range, 10);
+                    const cutoff = firstTime + mins * 60 * 1000;
+                    rows.forEach(r => {
+                        const t = new Date(r.dataset.checkinTime).getTime();
+                        const show = t <= cutoff;
+                        r.style.display = show ? '' : 'none';
+                        if (show) visible++;
+                    });
+                }
+                countEl.textContent = `${visible} / ${rows.length} dòng`;
+            }
+
+            document.querySelectorAll('.range-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.range-btn').forEach(b => {
+                        b.classList.remove('bg-[#bea680]', 'text-white');
+                        b.classList.add('bg-white', 'text-slate-600');
+                    });
+                    btn.classList.remove('bg-white', 'text-slate-600');
+                    btn.classList.add('bg-[#bea680]', 'text-white');
+                    apply(btn.dataset.range);
+                });
+            });
+            apply('all');
+        })();
+    </script>
+}

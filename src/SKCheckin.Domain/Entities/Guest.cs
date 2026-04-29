@@ -1,5 +1,6 @@
 using SKCheckin.Domain.Common;
 using SKCheckin.Domain.Enums;
+using SKCheckin.Domain.Exceptions;
 
 namespace SKCheckin.Domain.Entities;
 
@@ -34,27 +35,42 @@ public class Guest : BaseEntity
     // Navigation
     public Event Event { get; set; } = null!;
     public ICollection<Checkin> Checkins { get; set; } = new List<Checkin>();
+    public ICollection<GuestSeatAssignment> SeatAssignments { get; set; } = new List<GuestSeatAssignment>();
 
-    // Domain methods
+    // Domain methods with invariant enforcement
     public void MarkCheckedIn(string? gate, string? checkedBy)
     {
+        if (!CanCheckin())
+            throw new DomainException($"Khách '{FullName}' không thể check-in (trạng thái: {CheckinStatus}).");
+
         CheckinStatus = CheckinStatus.CheckedIn;
         CheckinTime = DateTime.UtcNow;
         CheckinGate = gate;
         CheckinBy = checkedBy;
     }
 
-    public bool CanCheckin(int maxPerGuest, bool allowMultiple)
-    {
-        if (CheckinStatus == CheckinStatus.Cancelled) return false;
-        if (!allowMultiple && CheckinStatus == CheckinStatus.CheckedIn) return false;
-        if (allowMultiple && Checkins.Count(c => c.IsValid) >= maxPerGuest) return false;
-        return true;
-    }
+    public bool CanCheckin()
+        => CheckinStatus == CheckinStatus.NotCheckedIn;
 
     public void RevokeQr()
     {
         QrToken = string.Empty;
         QrGeneratedAt = null;
+    }
+
+    public void SetSlotCount(int slots)
+    {
+        if (slots < 1)
+            throw new DomainException("Số vé phải lớn hơn hoặc bằng 1.");
+        if (CheckinStatus == CheckinStatus.CheckedIn)
+            throw new DomainException("Không thể thay đổi số vé khi khách đã check-in.");
+        SlotCount = slots;
+    }
+
+    public void SetCompanionCount(int companions)
+    {
+        if (companions < 0)
+            throw new DomainException("Số người đi kèm không được âm.");
+        CompanionCount = companions;
     }
 }

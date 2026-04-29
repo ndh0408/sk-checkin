@@ -27,6 +27,21 @@ wwwroot/
 *.user
 *.suo
 
+# Secrets & environment
+appsettings.Development.json
+appsettings.Production.json
+appsettings.*.local.json
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.pfx
+secrets.json
+
+# Publish output
+publish/
+
 # OS
 .DS_Store
 Thumbs.db

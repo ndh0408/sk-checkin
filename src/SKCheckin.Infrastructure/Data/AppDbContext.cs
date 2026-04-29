@@ -14,10 +14,7 @@ public class AppDbContext : DbContext
     public DbSet<Gate> Gates => Set<Gate>();
     public DbSet<Device> Devices => Set<Device>();
     public DbSet<Checkin> Checkins => Set<Checkin>();
-    public DbSet<Template> Templates => Set<Template>();
-    public DbSet<TemplateMapping> TemplateMappings => Set<TemplateMapping>();
-    public DbSet<ExportJob> ExportJobs => Set<ExportJob>();
-    public DbSet<ExportJobItem> ExportJobItems => Set<ExportJobItem>();
+    public DbSet<GuestSeatAssignment> GuestSeatAssignments => Set<GuestSeatAssignment>();
     public DbSet<EventUser> EventUsers => Set<EventUser>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
@@ -26,40 +23,38 @@ public class AppDbContext : DbContext
         base.OnModelCreating(modelBuilder);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
 
-        // Global soft delete filter
+        // Apply BaseEntity conventions: soft-delete filter, xmin concurrency token, audit field length.
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())
         {
-            if (typeof(BaseEntity).IsAssignableFrom(entityType.ClrType))
-            {
-                var method = typeof(AppDbContext).GetMethod(nameof(SetSoftDeleteFilter),
-                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
-                    .MakeGenericMethod(entityType.ClrType);
-                method.Invoke(null, new object[] { modelBuilder });
-            }
+            if (!typeof(BaseEntity).IsAssignableFrom(entityType.ClrType)) continue;
+
+            // Soft-delete filter.
+            var parameter = System.Linq.Expressions.Expression.Parameter(entityType.ClrType, "e");
+            var prop = System.Linq.Expressions.Expression.Property(parameter, nameof(BaseEntity.IsDeleted));
+            var notDeleted = System.Linq.Expressions.Expression.Not(prop);
+            var lambda = System.Linq.Expressions.Expression.Lambda(notDeleted, parameter);
+            modelBuilder.Entity(entityType.ClrType).HasQueryFilter(lambda);
+
+            // xmin concurrency token (PostgreSQL system column).
+            modelBuilder.Entity(entityType.ClrType)
+                .Property(nameof(BaseEntity.RowVersion))
+                .IsRowVersion();
+
+            modelBuilder.Entity(entityType.ClrType)
+                .Property(nameof(BaseEntity.CreatedBy))
+                .HasMaxLength(200);
+            modelBuilder.Entity(entityType.ClrType)
+                .Property(nameof(BaseEntity.UpdatedBy))
+                .HasMaxLength(200);
+            modelBuilder.Entity(entityType.ClrType)
+                .Property(nameof(BaseEntity.DeletedBy))
+                .HasMaxLength(200);
         }
     }
 
-    private static void SetSoftDeleteFilter<T>(ModelBuilder modelBuilder) where T : BaseEntity
-    {
-        modelBuilder.Entity<T>().HasQueryFilter(e => !e.IsDeleted);
-    }
+    public override int SaveChanges() => throw new NotSupportedException(
+        "Synchronous SaveChanges is disabled. Call SaveChangesAsync to ensure interceptors run on the async path.");
 
-    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
-    {
-        foreach (var entry in ChangeTracker.Entries<BaseEntity>())
-        {
-            switch (entry.State)
-            {
-                case EntityState.Modified:
-                    entry.Entity.UpdatedAt = DateTime.UtcNow;
-                    break;
-                case EntityState.Deleted:
-                    entry.State = EntityState.Modified;
-                    entry.Entity.IsDeleted = true;
-                    entry.Entity.DeletedAt = DateTime.UtcNow;
-                    break;
-            }
-        }
-        return base.SaveChangesAsync(cancellationToken);
-    }
+    public override int SaveChanges(bool acceptAllChangesOnSuccess) => throw new NotSupportedException(
+        "Synchronous SaveChanges is disabled. Call SaveChangesAsync to ensure interceptors run on the async path.");
 }

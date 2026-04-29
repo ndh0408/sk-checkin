@@ -9,15 +9,17 @@ public class GuestRepository : Repository<Guest>, IGuestRepository
 {
     public GuestRepository(AppDbContext context) : base(context) { }
 
-    public async Task<(IEnumerable<Guest> Items, int TotalCount)> GetByEventIdAsync(
-        Guid eventId, int page, int pageSize, string? search = null, string? group = null, string? status = null)
+    public async Task<(List<Domain.Common.GuestListItem> Items, int TotalCount)> GetListByEventIdAsync(
+        Guid eventId, int page, int pageSize,
+        string? search = null, string? group = null, string? status = null,
+        string? sortBy = null, bool sortDesc = false,
+        DateTime? checkinFrom = null, DateTime? checkinTo = null)
     {
-        var query = _dbSet.Where(g => g.EventId == eventId);
+        // Read-only path — no tracking, no rowversion overhead.
+        var query = _dbSet.AsNoTracking().Where(g => g.EventId == eventId);
 
-        if (!string.IsNullOrWhiteSpace(search))
-            query = query.Where(g => g.FullName.Contains(search) || g.GuestCode.Contains(search) ||
-                (g.Company != null && g.Company.Contains(search)) || g.InvitationCode.Contains(search) ||
-                (g.Phone != null && g.Phone.Contains(search)));
+        if (!string.IsNullOrWhiteSpace(search) && search.Length <= 100)
+            query = query.Where(g => g.FullName.Contains(search) || g.GuestCode.Contains(search));
 
         if (!string.IsNullOrWhiteSpace(group))
             query = query.Where(g => g.GuestGroup == group);
@@ -25,9 +27,36 @@ public class GuestRepository : Repository<Guest>, IGuestRepository
         if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<CheckinStatus>(status, out var st))
             query = query.Where(g => g.CheckinStatus == st);
 
+        // Checkin date range — only matches guests with CheckinTime set (i.e. actually checked in).
+        if (checkinFrom.HasValue)
+            query = query.Where(g => g.CheckinTime != null && g.CheckinTime >= checkinFrom.Value);
+        if (checkinTo.HasValue)
+            query = query.Where(g => g.CheckinTime != null && g.CheckinTime <= checkinTo.Value);
+
         var totalCount = await query.CountAsync();
-        var items = await query.OrderBy(g => g.FullName)
-            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+
+        query = sortBy?.ToLowerInvariant() switch
+        {
+            "code" => sortDesc ? query.OrderByDescending(g => g.GuestCode) : query.OrderBy(g => g.GuestCode),
+            "name" => sortDesc ? query.OrderByDescending(g => g.FullName) : query.OrderBy(g => g.FullName),
+            "group" => sortDesc ? query.OrderByDescending(g => g.GuestGroup) : query.OrderBy(g => g.GuestGroup),
+            "slots" => sortDesc ? query.OrderByDescending(g => g.SlotCount) : query.OrderBy(g => g.SlotCount),
+            "status" => sortDesc ? query.OrderByDescending(g => g.CheckinStatus) : query.OrderBy(g => g.CheckinStatus),
+            "checkintime" => sortDesc ? query.OrderByDescending(g => g.CheckinTime) : query.OrderBy(g => g.CheckinTime),
+            "created" => sortDesc ? query.OrderByDescending(g => g.CreatedAt) : query.OrderBy(g => g.CreatedAt),
+            _ => query.OrderBy(g => g.FullName)
+        };
+
+        // SELECT only the columns we need; QrToken/Notes/audit fields stay in the DB.
+        var items = await query
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(g => new Domain.Common.GuestListItem(
+                g.Id, g.EventId, g.GuestCode, g.FullName,
+                g.GuestGroup, g.SlotCount, g.SeatNumber, g.InvitationCode,
+                g.CheckinStatus, g.CheckinTime, g.CheckinGate, g.CheckinBy,
+                g.Notes, g.QrToken != "", g.CreatedAt))
+            .ToListAsync();
 
         return (items, totalCount);
     }
@@ -41,7 +70,7 @@ public class GuestRepository : Repository<Guest>, IGuestRepository
     public async Task BulkInsertAsync(IEnumerable<Guest> guests)
         => await _dbSet.AddRangeAsync(guests);
 
-    public async Task<Dictionary<string, int>> GetCheckinStatsAsync(Guid eventId)
+    public async Task<Domain.Common.GuestStats> GetCheckinStatsAsync(Guid eventId)
     {
         var query = _dbSet.Where(g => g.EventId == eventId);
 
@@ -58,19 +87,8 @@ public class GuestRepository : Repository<Guest>, IGuestRepository
             .FirstOrDefaultAsync();
 
         if (stats == null)
-            return new Dictionary<string, int>
-            {
-                ["Total"] = 0, ["CheckedIn"] = 0, ["NotCheckedIn"] = 0,
-                ["TotalSlots"] = 0, ["CheckedInSlots"] = 0
-            };
+            return new Domain.Common.GuestStats(0, 0, 0, 0, 0);
 
-        return new Dictionary<string, int>
-        {
-            ["Total"] = stats.Total,
-            ["CheckedIn"] = stats.CheckedIn,
-            ["NotCheckedIn"] = stats.NotCheckedIn,
-            ["TotalSlots"] = stats.TotalSlots,
-            ["CheckedInSlots"] = stats.CheckedInSlots
-        };
+        return new Domain.Common.GuestStats(stats.Total, stats.CheckedIn, stats.NotCheckedIn, stats.TotalSlots, stats.CheckedInSlots);
     }
 }

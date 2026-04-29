@@ -31,6 +31,10 @@ public class EventAccessFilter : IAsyncActionFilter
         {
             eventId = routeId;
         }
+        else
+        {
+            eventId = ExtractEventIdFromBody(context.ActionArguments.Values);
+        }
 
         if (eventId.HasValue && !await _eventAuth.CanAccessEventAsync(eventId.Value))
         {
@@ -39,5 +43,19 @@ public class EventAccessFilter : IAsyncActionFilter
         }
 
         await next();
+    }
+
+    private static Guid? ExtractEventIdFromBody(IEnumerable<object?> values)
+    {
+        foreach (var value in values)
+        {
+            if (value == null) continue;
+
+            var prop = value.GetType().GetProperty("EventId");
+            if (prop?.PropertyType == typeof(Guid) && prop.GetValue(value) is Guid guid && guid != Guid.Empty)
+                return guid;
+        }
+
+        return null;
     }
 }

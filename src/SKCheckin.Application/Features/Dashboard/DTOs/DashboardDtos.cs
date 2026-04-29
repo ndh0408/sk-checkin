@@ -6,6 +6,5 @@ namespace SKCheckin.Application.Features.Dashboard.DTOs;
 public record DashboardDto(
     EventSummaryDto EventSummary,
     CheckinStatsDto Stats,
-    List<RecentCheckinDto> RecentCheckins,
-    List<RecentCheckinDto> VipCheckins
+    List<RecentCheckinDto> RecentCheckins
 );

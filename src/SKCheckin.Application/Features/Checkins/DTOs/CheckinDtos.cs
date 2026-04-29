@@ -19,17 +19,14 @@ public record CheckinStatsDto(
     int NotCheckedIn,
     Dictionary<string, int> ByGroup,
     Dictionary<string, int> ByGate,
-    Dictionary<string, int> ByTicketType,
-    Dictionary<string, int> ByZone,
     List<RecentCheckinDto> RecentCheckins,
     List<TimelinePoint> CheckinsByMinute
 );
 
 public record RecentCheckinDto(
-    Guid GuestId, string FullName, string? Company,
-    string? GuestGroup, string? TicketType,
-    string? TableNumber, string? Zone,
-    DateTime CheckinTime, string? Gate, bool IsVip
+    Guid GuestId, string FullName,
+    int SlotCount, string? SeatNumber,
+    DateTime CheckinTime, string? Gate
 );
 
 public record TimelinePoint(DateTime Time, int Count);

@@ -16,6 +16,7 @@ public class Result<T> : Result
     public T? Data { get; set; }
 
     public static Result<T> Ok(T data, string? message = null) => new() { Success = true, Data = data, Message = message };
+    public static Result<T> Fail(T? data, string message) => new() { Success = false, Data = data, Message = message };
     public new static Result<T> Fail(string message) => new() { Success = false, Message = message };
     public new static Result<T> Fail(List<string> errors) => new() { Success = false, Errors = errors, Message = errors.FirstOrDefault() };
 }

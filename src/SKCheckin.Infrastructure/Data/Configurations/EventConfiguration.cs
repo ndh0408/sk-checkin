@@ -13,17 +13,15 @@ public class EventConfiguration : IEntityTypeConfiguration<Event>
         builder.Property(e => e.EventName).HasMaxLength(200).IsRequired();
         builder.Property(e => e.Description).HasMaxLength(2000);
         builder.Property(e => e.Venue).HasMaxLength(500);
-        builder.Property(e => e.VenueAddress).HasMaxLength(1000);
         builder.Property(e => e.QrSecret).HasMaxLength(200).IsRequired();
         builder.Property(e => e.CreatedBy).HasMaxLength(200);
+        builder.Property(e => e.BackgroundImageUrl).HasMaxLength(500);
 
         builder.HasIndex(e => e.EventCode).IsUnique();
         builder.HasIndex(e => e.Status);
         builder.HasIndex(e => e.EventDate);
-
-        builder.HasOne(e => e.DefaultTemplate)
-            .WithMany()
-            .HasForeignKey(e => e.DefaultTemplateId)
-            .OnDelete(DeleteBehavior.SetNull);
+        builder.HasIndex(e => new { e.Status, e.EventDate });
+        // Supports EventService.GetAllAsync role-based filter "WHERE CreatedBy = ? ORDER BY EventDate DESC"
+        builder.HasIndex(e => new { e.CreatedBy, e.EventDate });
     }
 }

@@ -19,4 +19,5 @@ public class Checkin : BaseEntity
     public Event Event { get; set; } = null!;
     public Guest? Guest { get; set; }
     public Gate? Gate { get; set; }
+    public Device? Device { get; set; }
 }

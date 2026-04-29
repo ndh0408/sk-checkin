@@ -1,10 +1,10 @@
 @{
-    ViewData["Title"] = "Import Guests";
+    ViewData["Title"] = "Nhập khách mời";
     var eventId = ViewBag.EventId;
 }
 
 <div class="max-w-3xl mx-auto space-y-6">
-    <h2 class="text-xl font-bold text-slate-800">Import Guests</h2>
+    <h2 class="text-xl font-bold text-slate-800">Nhập khách mời</h2>
 
     <!-- Step Indicator -->
     <div class="flex items-center gap-2">
@@ -20,33 +20,33 @@
 
     <!-- Step 1: Upload -->
     <div id="step1" class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-        <h3 class="text-lg font-semibold text-slate-800 mb-4">Step 1: Upload File</h3>
-        <div id="dropZone" class="border-2 border-dashed border-slate-300 rounded-xl p-12 text-center hover:border-indigo-400 transition cursor-pointer">
+        <h3 class="text-lg font-semibold text-slate-800 mb-4">Bước 1: Tải tệp lên</h3>
+        <div id="dropZone" class="border-2 border-dashed border-slate-300 rounded-xl p-12 text-center hover:border-[#bea680] transition cursor-pointer">
             <svg class="w-12 h-12 text-slate-400 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
-            <p class="text-slate-600 mb-1">Drag & drop your Excel or CSV file here</p>
-            <p class="text-sm text-slate-400">or click to browse</p>
+            <p class="text-slate-600 mb-1">Kéo & thả tệp Excel hoặc CSV vào đây</p>
+            <p class="text-sm text-slate-400">hoặc nhấn để chọn tệp</p>
             <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" class="hidden" />
         </div>
         <p id="fileName" class="text-sm text-slate-500 mt-2 hidden"></p>
         <div class="mt-4 flex justify-end">
-            <button id="btnUpload" disabled class="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed">Upload & Continue</button>
+            <button id="btnUpload" disabled class="px-4 py-2 bg-[#bea680] text-white rounded-lg hover:bg-[#a89470] transition text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed">Tải lên & Tiếp tục</button>
         </div>
     </div>
 
     <!-- Step 2: Column Mapping -->
     <div id="step2" class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 hidden">
-        <h3 class="text-lg font-semibold text-slate-800 mb-4">Step 2: Map Columns</h3>
-        <p class="text-sm text-slate-500 mb-4">Map your file columns to guest fields.</p>
+        <h3 class="text-lg font-semibold text-slate-800 mb-4">Bước 2: Ánh xạ cột</h3>
+        <p class="text-sm text-slate-500 mb-4">Ánh xạ các cột trong tệp với các trường khách mời.</p>
         <div id="mappingContainer" class="space-y-3"></div>
         <div class="mt-4 flex justify-between">
-            <button onclick="goToStep(1)" class="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition text-sm font-medium">Back</button>
-            <button id="btnMap" class="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition text-sm font-medium">Preview</button>
+            <button data-step="1" class="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition text-sm font-medium">Quay lại</button>
+            <button id="btnMap" class="px-4 py-2 bg-[#bea680] text-white rounded-lg hover:bg-[#a89470] transition text-sm font-medium">Xem trước</button>
         </div>
     </div>
 
     <!-- Step 3: Preview -->
     <div id="step3" class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 hidden">
-        <h3 class="text-lg font-semibold text-slate-800 mb-4">Step 3: Preview</h3>
+        <h3 class="text-lg font-semibold text-slate-800 mb-4">Bước 3: Xem trước</h3>
         <div class="overflow-x-auto">
             <table id="previewTable" class="w-full text-sm">
                 <thead id="previewHead" class="bg-slate-50 text-slate-500 text-xs uppercase"></thead>
@@ -54,44 +54,66 @@
             </table>
         </div>
         <p id="previewCount" class="text-sm text-slate-500 mt-3"></p>
-        <div class="mt-4 flex justify-between">
-            <button onclick="goToStep(2)" class="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition text-sm font-medium">Back</button>
-            <button id="btnImport" class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition text-sm font-medium">Import Guests</button>
+
+        <!-- Dry-run results area -->
+        <div id="dryRunResults" class="hidden mt-4 p-4 bg-slate-50 rounded-lg border border-slate-200 text-sm">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3">
+                <div><div class="text-xs text-slate-500">Tổng dòng</div><div id="drTotal" class="text-xl font-bold text-slate-800">0</div></div>
+                <div><div class="text-xs text-slate-500">Hợp lệ</div><div id="drValid" class="text-xl font-bold text-green-600">0</div></div>
+                <div><div class="text-xs text-slate-500">Lỗi</div><div id="drErrors" class="text-xl font-bold text-red-600">0</div></div>
+                <div><div class="text-xs text-slate-500">Trùng tên</div><div id="drDuplicates" class="text-xl font-bold text-amber-600">0</div></div>
+            </div>
+            <div id="drDuplicateList" class="hidden">
+                <p class="text-xs text-amber-700 font-semibold mb-1">⚠ Khách mời trùng tên với danh sách hiện có:</p>
+                <ul id="drDuplicateItems" class="text-xs text-slate-600 space-y-0.5 max-h-32 overflow-y-auto"></ul>
+            </div>
+            <div id="drErrorList" class="hidden mt-3">
+                <p class="text-xs text-red-700 font-semibold mb-1">✗ Dòng có lỗi:</p>
+                <ul id="drErrorItems" class="text-xs text-slate-600 space-y-0.5 max-h-32 overflow-y-auto"></ul>
+            </div>
+        </div>
+
+        <div class="mt-4 flex justify-between flex-wrap gap-2">
+            <button data-step="2" class="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition text-sm font-medium">Quay lại</button>
+            <div class="flex gap-2">
+                <button id="btnDryRun" class="px-4 py-2 bg-white border border-[#bea680] text-[#bea680] rounded-lg hover:bg-[#f5f0e8] transition text-sm font-medium">Kiểm tra (dry-run)</button>
+                <button id="btnImport" class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition text-sm font-medium">Nhập khách mời</button>
+            </div>
         </div>
     </div>
 
     <!-- Step 4: Progress -->
     <div id="step4" class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 hidden">
-        <h3 class="text-lg font-semibold text-slate-800 mb-4">Step 4: Import Progress</h3>
+        <h3 class="text-lg font-semibold text-slate-800 mb-4">Bước 4: Tiến trình nhập</h3>
         <div class="space-y-4">
             <div class="w-full bg-slate-100 rounded-full h-3">
-                <div id="progressBar" class="bg-indigo-600 h-3 rounded-full transition-all" style="width: 0%"></div>
+                <div id="progressBar" class="bg-[#bea680] h-3 rounded-full transition-all" style="width: 0%"></div>
             </div>
-            <p id="progressText" class="text-sm text-slate-600 text-center">Importing...</p>
+            <p id="progressText" class="text-sm text-slate-600 text-center">Đang nhập...</p>
             <div id="importResult" class="hidden space-y-3">
                 <div id="resultSuccess" class="p-3 rounded-lg bg-green-50 border border-green-200 text-green-700 text-sm"></div>
                 <div id="resultErrors" class="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm hidden">
-                    <p class="font-medium mb-2">Errors:</p>
+                    <p class="font-medium mb-2">Lỗi:</p>
                     <ul id="errorList" class="list-disc list-inside space-y-1 text-xs"></ul>
                 </div>
             </div>
         </div>
         <div class="mt-4 flex justify-end">
-            <a asp-controller="Guests" asp-action="Index" asp-route-eventId="@eventId" class="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition text-sm font-medium">View Guests</a>
+            <a asp-controller="Guests" asp-action="Index" asp-route-eventId="@eventId" class="px-4 py-2 bg-[#bea680] text-white rounded-lg hover:bg-[#a89470] transition text-sm font-medium">Xem khách mời</a>
         </div>
     </div>
 </div>
 
 @section Scripts {
-    <script>
+    <script csp-nonce>
+        const esc = (s) => { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; };
         const eventId = '@eventId';
-        const fields = ['FullName','DisplayName','Email','Phone','Company','Position','GuestGroup','TicketType','SlotCount','CompanionCount','TableNumber','SeatNumber','Zone','Notes','IsVip'];
-        let uploadedFileId = null;
+        const fields = ['FullName', 'GuestGroup', 'SlotCount', 'SeatNumber', 'Notes'];
         let fileColumns = [];
         let previewData = [];
         let currentStep = 1;
 
-        const steps = ['Upload', 'Map Columns', 'Preview', 'Import'];
+        const steps = ['Tải lên', 'Ánh xạ cột', 'Xem trước', 'Nhập'];
 
         function renderSteps() {
             const container = document.getElementById('stepIndicator');
@@ -100,16 +122,16 @@
                 const n = i + 1;
                 const active = n <= currentStep;
                 const circle = document.createElement('div');
-                circle.className = `w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold ${active ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-500'}`;
+                circle.className = `w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold ${active ? 'bg-[#bea680] text-white' : 'bg-slate-200 text-slate-500'}`;
                 circle.textContent = n;
                 const label = document.createElement('span');
-                label.className = `text-sm font-medium ${active ? 'text-indigo-600' : 'text-slate-400'} hidden sm:inline`;
+                label.className = `text-sm font-medium ${active ? 'text-[#bea680]' : 'text-slate-400'} hidden sm:inline`;
                 label.textContent = s;
                 container.appendChild(circle);
                 container.appendChild(label);
                 if (i < steps.length - 1) {
                     const line = document.createElement('div');
-                    line.className = `flex-1 h-0.5 ${n < currentStep ? 'bg-indigo-600' : 'bg-slate-200'}`;
+                    line.className = `flex-1 h-0.5 ${n < currentStep ? 'bg-[#bea680]' : 'bg-slate-200'}`;
                     container.appendChild(line);
                 }
             });
@@ -123,15 +145,21 @@
 
         renderSteps();
 
+        // Event delegation for step navigation buttons
+        document.addEventListener('click', function(e) {
+            const stepBtn = e.target.closest('[data-step]');
+            if (stepBtn) goToStep(parseInt(stepBtn.dataset.step));
+        });
+
         // File upload
         const dropZone = document.getElementById('dropZone');
         const fileInput = document.getElementById('fileInput');
         dropZone.addEventListener('click', () => fileInput.click());
-        dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('border-indigo-500', 'bg-indigo-50'); });
-        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('border-indigo-500', 'bg-indigo-50'));
+        dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('border-[#bea680]', 'bg-[#bea680]/10'); });
+        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('border-[#bea680]', 'bg-[#bea680]/10'));
         dropZone.addEventListener('drop', e => {
             e.preventDefault();
-            dropZone.classList.remove('border-indigo-500', 'bg-indigo-50');
+            dropZone.classList.remove('border-[#bea680]', 'bg-[#bea680]/10');
             if (e.dataTransfer.files.length) { fileInput.files = e.dataTransfer.files; handleFile(); }
         });
         fileInput.addEventListener('change', handleFile);
@@ -139,24 +167,57 @@
         function handleFile() {
             const file = fileInput.files[0];
             if (!file) return;
-            document.getElementById('fileName').textContent = file.name;
+            const maxSize = 10 * 1024 * 1024; // 10MB
+            const allowedExts = ['.xlsx', '.xls', '.csv'];
+            const ext = file.name.substring(file.name.lastIndexOf('.')).toLowerCase();
+            if (!allowedExts.includes(ext)) {
+                alert('Định dạng không hợp lệ. Chỉ chấp nhận .xlsx, .xls, .csv');
+                fileInput.value = '';
+                return;
+            }
+            if (file.size > maxSize) {
+                alert('File quá lớn. Tối đa 10MB.');
+                fileInput.value = '';
+                return;
+            }
+            document.getElementById('fileName').textContent = `${file.name} (${(file.size / 1024 / 1024).toFixed(1)} MB)`;
             document.getElementById('fileName').classList.remove('hidden');
             document.getElementById('btnUpload').disabled = false;
         }
 
-        document.getElementById('btnUpload').addEventListener('click', () => {
+        document.getElementById('btnUpload').addEventListener('click', async () => {
             const file = fileInput.files[0];
             if (!file) return;
-            // Read column headers client-side from first row
-            const reader = new FileReader();
-            reader.onload = (e) => {
-                const text = e.target.result;
-                const firstLine = text.split(/\r?\n/)[0];
-                fileColumns = firstLine.split(/[,\t;]/).map(c => c.replace(/^"|"$/g, '').trim()).filter(Boolean);
+
+            const btn = document.getElementById('btnUpload');
+            btn.disabled = true;
+            btn.textContent = 'Dang tai...';
+
+            const formData = new FormData();
+            formData.append('file', file);
+
+            try {
+                const res = await apiFetch(`/api/guests/import-preview?eventId=${eventId}`, {
+                    method: 'POST',
+                    body: formData
+                });
+                const result = await res.json();
+                fileColumns = result.data?.columns || [];
+                previewData = result.data?.sampleRows || [];
+
+                if (fileColumns.length === 0) {
+                    showToast('File khong co cot du lieu de anh xa.', 'error');
+                    return;
+                }
+
                 renderMappings();
                 goToStep(2);
-            };
-            reader.readAsText(file);
+            } catch (e) {
+                showToast('Khong the doc file: ' + e.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Tai len & Tiep tuc';
+            }
         });
 
         function renderMappings() {
@@ -169,11 +230,11 @@
                 label.className = 'w-40 text-sm font-medium text-slate-700';
                 label.textContent = field;
                 const select = document.createElement('select');
-                select.className = 'flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none';
+                select.className = 'flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-[#bea680] outline-none';
                 select.dataset.field = field;
-                select.innerHTML = '<option value="">-- Skip --</option>' + fileColumns.map(c => {
+                select.innerHTML = '<option value="">-- Bỏ qua --</option>' + fileColumns.map(c => {
                     const sel = c.toLowerCase() === field.toLowerCase() ? 'selected' : '';
-                    return `<option value="${c}" ${sel}>${c}</option>`;
+                    return `<option value="${esc(c)}" ${sel}>${esc(c)}</option>`;
                 }).join('');
                 row.appendChild(label);
                 row.appendChild(select);
@@ -181,9 +242,96 @@
             });
         }
 
+        function renderPreview() {
+            const mappings = {};
+            document.querySelectorAll('#mappingContainer select').forEach(s => {
+                if (s.value) mappings[s.dataset.field] = s.value;
+            });
+
+            const visibleFields = fields.filter(field => mappings[field]);
+            const columns = visibleFields.length > 0 ? visibleFields : fields;
+
+            document.getElementById('previewHead').innerHTML =
+                `<tr>${columns.map(field => `<th class="px-3 py-2 text-left font-medium">${esc(field)}</th>`).join('')}</tr>`;
+
+            document.getElementById('previewBody').innerHTML = previewData.map(row =>
+                `<tr>${columns.map(field => {
+                    const sourceColumn = mappings[field];
+                    const value = sourceColumn ? (row[sourceColumn] || '') : '';
+                    return `<td class="px-3 py-2 text-slate-700">${esc(String(value))}</td>`;
+                }).join('')}</tr>`
+            ).join('');
+
+            document.getElementById('previewCount').textContent =
+                previewData.length > 0
+                    ? `Dang hien thi ${previewData.length} dong mau dau tien tu tep.`
+                    : 'Tep khong co dong du lieu mau.';
+        }
+
         document.getElementById('btnMap').addEventListener('click', () => {
             // Skip preview step — go directly to confirmation
+            renderPreview();
             goToStep(3);
+        });
+
+        // Dry-run button: parse + validate + duplicate check WITHOUT committing.
+        document.getElementById('btnDryRun').addEventListener('click', async () => {
+            const btn = document.getElementById('btnDryRun');
+            btn.disabled = true;
+            btn.textContent = 'Đang kiểm tra...';
+            const file = fileInput.files[0];
+            if (!file) { btn.disabled = false; btn.textContent = 'Kiểm tra (dry-run)'; return; }
+
+            const mappings = {};
+            document.querySelectorAll('#mappingContainer select').forEach(s => {
+                if (s.value) mappings[s.dataset.field] = s.value;
+            });
+            const formData = new FormData();
+            formData.append('file', file);
+            Object.entries(mappings).forEach(([k, v]) => formData.append(`columnMappings[${k}]`, v));
+
+            try {
+                const res = await apiFetch(`/api/guests/import-dry-run?eventId=${eventId}`, {
+                    method: 'POST', body: formData
+                });
+                const result = await res.json();
+                if (!result.success) throw new Error(result.message);
+                const d = result.data;
+
+                document.getElementById('dryRunResults').classList.remove('hidden');
+                document.getElementById('drTotal').textContent = d.totalRows;
+                document.getElementById('drValid').textContent = d.validRows;
+                document.getElementById('drErrors').textContent = d.errorRows;
+                document.getElementById('drDuplicates').textContent = d.duplicateRows;
+
+                if (d.duplicates && d.duplicates.length > 0) {
+                    document.getElementById('drDuplicateList').classList.remove('hidden');
+                    document.getElementById('drDuplicateItems').innerHTML = d.duplicates.map(dup =>
+                        `<li>Dòng ${dup.row}: "${esc(dup.importedName)}" → trùng với <strong>${esc(dup.existingGuestName)}</strong> (${esc(dup.existingGuestCode)})</li>`
+                    ).join('');
+                } else {
+                    document.getElementById('drDuplicateList').classList.add('hidden');
+                }
+                if (d.errors && d.errors.length > 0) {
+                    document.getElementById('drErrorList').classList.remove('hidden');
+                    document.getElementById('drErrorItems').innerHTML = d.errors.map(e =>
+                        `<li>Dòng ${e.row}: ${esc(e.message)}${e.field ? ' (' + esc(e.field) + ')' : ''}</li>`
+                    ).join('');
+                } else {
+                    document.getElementById('drErrorList').classList.add('hidden');
+                }
+
+                if (d.duplicateRows === 0 && d.errorRows === 0) {
+                    showToast(`✓ ${d.validRows} dòng hợp lệ, sẵn sàng import`, 'success');
+                } else {
+                    showToast(`Tìm thấy ${d.errorRows} lỗi, ${d.duplicateRows} trùng`, 'info');
+                }
+            } catch (e) {
+                showToast('Lỗi kiểm tra: ' + e.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Kiểm tra (dry-run)';
+            }
         });
 
         document.getElementById('btnImport').addEventListener('click', async () => {
@@ -199,7 +347,7 @@
             Object.entries(mappings).forEach(([k, v]) => formData.append(`columnMappings[${k}]`, v));
 
             try {
-                const res = await fetch(`/api/guests/import?eventId=${eventId}`, {
+                const res = await apiFetch(`/api/guests/import?eventId=${eventId}`, {
                     method: 'POST',
                     body: formData
                 });
@@ -207,18 +355,18 @@
                 if (!result.success) throw new Error(result.message);
 
                 document.getElementById('progressBar').style.width = '100%';
-                document.getElementById('progressText').textContent = 'Complete!';
+                document.getElementById('progressText').textContent = 'Hoàn tất!';
                 document.getElementById('importResult').classList.remove('hidden');
                 const d = result.data || result;
-                document.getElementById('resultSuccess').textContent = `Successfully imported ${d.successCount} of ${d.totalRows} guests.`;
+                document.getElementById('resultSuccess').textContent = `Đã nhập thành công ${d.successCount} / ${d.totalRows} khách mời.`;
 
                 if (d.errorCount > 0) {
                     document.getElementById('resultErrors').classList.remove('hidden');
                     const list = document.getElementById('errorList');
-                    list.innerHTML = (d.errors || []).slice(0, 20).map(e => `<li>Row ${e.row}: ${e.message}${e.field ? ' (' + e.field + ')' : ''}</li>`).join('');
+                    list.innerHTML = (d.errors || []).slice(0, 20).map(e => `<li>Row ${e.row}: ${esc(e.message)}${e.field ? ' (' + esc(e.field) + ')' : ''}</li>`).join('');
                 }
             } catch (e) {
-                document.getElementById('progressText').textContent = 'Import failed: ' + e.message;
+                document.getElementById('progressText').textContent = 'Nhập thất bại: ' + e.message;
             }
         });
     </script>

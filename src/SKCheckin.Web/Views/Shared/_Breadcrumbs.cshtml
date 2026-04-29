@@ -1,0 +1,35 @@
+@*
+    Shared breadcrumb partial. Usage in a view:
+
+        @{ ViewBag.Breadcrumbs = new (string Label, string? Url)[] {
+            ("Sự kiện", Url.Action("Index", "Events")),
+            ("Gala Film 2026", Url.Action("Details", "Events", new { id = eventId })),
+            ("Khách mời", null) // last item has no link (current page)
+        }; }
+        <partial name="_Breadcrumbs" />
+
+    Each item is a tuple of (label, url). A null url renders the item as plain text (current page).
+*@
+@{
+    var crumbs = ViewBag.Breadcrumbs as IEnumerable<(string Label, string? Url)>;
+}
+@if (crumbs != null && crumbs.Any())
+{
+    <nav class="flex items-center gap-2 text-sm text-slate-500 flex-wrap" aria-label="breadcrumb">
+        @{ var items = crumbs.ToList(); }
+        @for (var i = 0; i < items.Count; i++)
+        {
+            var c = items[i];
+            var isLast = i == items.Count - 1;
+            if (!isLast && !string.IsNullOrEmpty(c.Url))
+            {
+                <a href="@c.Url" class="hover:text-[#bea680] transition">@c.Label</a>
+                <span aria-hidden="true">/</span>
+            }
+            else
+            {
+                <span class="text-slate-800 font-medium truncate max-w-[200px]" aria-current="page">@c.Label</span>
+            }
+        }
+    </nav>
+}

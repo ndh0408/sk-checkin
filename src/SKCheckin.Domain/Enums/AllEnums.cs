@@ -2,11 +2,10 @@ namespace SKCheckin.Domain.Enums;
 
 public enum UserRole
 {
-    SuperAdmin = 0,
-    EventAdmin = 1,
-    Operator = 2,
-    CheckinStaff = 3,
-    Viewer = 4
+    Admin = 0,      // Toàn quyền hệ thống (trước: SuperAdmin)
+    QuanLy = 1,     // Quản lý: tạo SK, quản lý SK mình tạo, tạo ĐT/NV (trước: OrgOwner)
+    DoiTac = 2,     // Đối tác: quản lý khách + quét QR cho SK được giao (trước: OrgMember)
+    NhanVien = 3    // Nhân viên: chỉ quét QR cho SK được giao
 }
 
 public enum EventStatus

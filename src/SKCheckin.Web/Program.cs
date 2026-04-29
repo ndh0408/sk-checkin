@@ -4,6 +4,7 @@ using System.Text;
 using AspNetCoreRateLimit;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Prometheus;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.ResponseCompression;
@@ -12,18 +13,31 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Serilog;
 using SKCheckin.Application;
+using SKCheckin.Application.Common;
 using SKCheckin.Infrastructure;
 using SKCheckin.Infrastructure.Security;
 using SKCheckin.Web.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Serilog
+// Serilog — absolute log path (resolve from content root to avoid CWD drift)
+var logsPath = Path.Combine(builder.Environment.ContentRootPath, "logs", "log-.txt");
+var telegramBot = builder.Configuration["Telegram:BotToken"];
+var telegramChat = builder.Configuration["Telegram:ChatId"];
 Log.Logger = new LoggerConfiguration()
     .ReadFrom.Configuration(builder.Configuration)
     .Enrich.FromLogContext()
+    .Enrich.WithProperty("Application", "SKCheckin")
     .WriteTo.Console()
-    .WriteTo.File("logs/log-.txt", rollingInterval: RollingInterval.Day, retainedFileCountLimit: 30)
+    .WriteTo.File(logsPath,
+        rollingInterval: RollingInterval.Day,
+        retainedFileCountLimit: 30,
+        fileSizeLimitBytes: 50 * 1024 * 1024, // 50MB per file
+        rollOnFileSizeLimit: true,
+        outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] [{RequestId}] {Message:lj} {Exception}{NewLine}")
+    // Telegram alerting sink — no-op if bot/chat not configured (local dev stays silent).
+    // Only Error/Fatal get sent; 30s cool-down per message prevents flood.
+    .WriteTo.Sink(new SKCheckin.Infrastructure.Logging.TelegramSink(telegramBot, telegramChat))
     .CreateLogger();
 
 builder.Host.UseSerilog();
@@ -43,8 +57,30 @@ builder.Services.AddResponseCompression(options =>
 builder.Services.Configure<BrotliCompressionProviderOptions>(options => options.Level = System.IO.Compression.CompressionLevel.Fastest);
 builder.Services.Configure<GzipCompressionProviderOptions>(options => options.Level = System.IO.Compression.CompressionLevel.SmallestSize);
 
+// Redis — distributed cache + SignalR backplane (shared with other services on same host)
+var redisConnectionString = builder.Configuration["Redis:ConnectionString"];
+if (!string.IsNullOrWhiteSpace(redisConnectionString))
+{
+    builder.Services.AddStackExchangeRedisCache(options =>
+    {
+        options.Configuration = redisConnectionString;
+        options.InstanceName = "sk-checkin:";
+    });
+}
+else
+{
+    builder.Services.AddDistributedMemoryCache();
+}
+
 // Rate Limiting
-builder.Services.AddMemoryCache();
+// NOTE: AspNetCoreRateLimit uses IMemoryCache but does not set Size per entry.
+// Setting global SizeLimit here would break rate limiting. Instead, we rely on
+// TTL-based cleanup (ExpirationScanFrequency) + per-cache scoped limits are
+// enforced in services via absolute expiration.
+builder.Services.AddMemoryCache(options =>
+{
+    options.ExpirationScanFrequency = TimeSpan.FromMinutes(2);
+});
 builder.Services.Configure<IpRateLimitOptions>(options =>
 {
     options.EnableEndpointRateLimiting = true;
@@ -53,9 +89,20 @@ builder.Services.Configure<IpRateLimitOptions>(options =>
     {
         new() { Endpoint = "POST:/Auth/Login", Period = "1m", Limit = 5 },
         new() { Endpoint = "POST:/Auth/SetPassword", Period = "1m", Limit = 5 },
+        new() { Endpoint = "POST:/Auth/ForgotPassword", Period = "1m", Limit = 3 },
+        new() { Endpoint = "POST:/Auth/ResetPassword", Period = "1m", Limit = 5 },
         new() { Endpoint = "POST:/api/checkin/scan", Period = "1s", Limit = 10 },
+        new() { Endpoint = "POST:/api/checkin/manual", Period = "1s", Limit = 5 },
+        new() { Endpoint = "POST:/api/checkin/undo", Period = "1m", Limit = 20 },
         new() { Endpoint = "POST:/api/guests/import", Period = "1m", Limit = 5 },
         new() { Endpoint = "POST:/api/guests/generate-qr", Period = "1m", Limit = 10 },
+        new() { Endpoint = "POST:/api/guests/walk-in", Period = "1m", Limit = 30 },
+        new() { Endpoint = "POST:/api/guests/bulk-delete", Period = "1m", Limit = 3 },
+        new() { Endpoint = "POST:/api/guests/bulk-cancel", Period = "1m", Limit = 3 },
+        new() { Endpoint = "POST:/api/guests/cancel", Period = "1m", Limit = 20 },
+        new() { Endpoint = "POST:/api/guests/update-seat", Period = "1s", Limit = 5 },
+        new() { Endpoint = "GET:/api/guests/not-checked-in", Period = "1m", Limit = 60 },
+        new() { Endpoint = "GET:/api/guests/by-event", Period = "1m", Limit = 120 },
         new() { Endpoint = "*", Period = "1m", Limit = 300 }
     };
 });
@@ -84,12 +131,38 @@ builder.Services.AddAuthentication(options =>
     options.AccessDeniedPath = "/Auth/AccessDenied";
     options.ExpireTimeSpan = TimeSpan.FromMinutes(60);
     options.SlidingExpiration = true;
+    options.Events.OnValidatePrincipal = async context =>
+    {
+        // Absolute session timeout: 8 hours regardless of activity
+        var issuedUtc = context.Properties.IssuedUtc;
+        if (issuedUtc.HasValue && DateTimeOffset.UtcNow - issuedUtc.Value > TimeSpan.FromHours(8))
+        {
+            context.RejectPrincipal();
+            return;
+        }
+
+        // Check if user is still active (handles deactivation mid-session)
+        var userIdClaim = context.Principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        if (Guid.TryParse(userIdClaim, out var userId))
+        {
+            var db = context.HttpContext.RequestServices.GetRequiredService<SKCheckin.Infrastructure.Data.AppDbContext>();
+            var user = await db.Users.FindAsync(userId);
+            if (user == null || !user.IsActive || user.IsDeleted)
+            {
+                context.RejectPrincipal();
+                await Microsoft.AspNetCore.Authentication.AuthenticationHttpContextExtensions
+                    .SignOutAsync(context.HttpContext, Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationDefaults.AuthenticationScheme);
+            }
+        }
+    };
     options.Cookie.HttpOnly = true;
     options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
         ? CookieSecurePolicy.SameAsRequest
         : CookieSecurePolicy.Always;
     options.Cookie.SameSite = SameSiteMode.Strict;
-    options.Cookie.Name = "__SK_Auth";
+    // __Host- prefix requires Secure + Path=/ + no Domain (production only; dev uses plain name for http)
+    options.Cookie.Name = builder.Environment.IsDevelopment() ? "SKAuth" : "__Host-SKAuth";
+    options.Cookie.Path = "/";
 })
 .AddJwtBearer(JwtBearerDefaults.AuthenticationScheme, options =>
 {
@@ -108,13 +181,13 @@ builder.Services.AddAuthentication(options =>
 builder.Services.AddAuthorization(options =>
 {
     // Admin: toàn quyền hệ thống
-    options.AddPolicy("SuperAdmin", p => p.RequireRole("Admin"));
+    options.AddPolicy(PolicyNames.SuperAdmin, p => p.RequireRole("Admin"));
     // QuanLy: Admin + Quản lý (tạo/sửa sự kiện)
-    options.AddPolicy("OrgOwner",   p => p.RequireRole("Admin", "QuanLy"));
+    options.AddPolicy(PolicyNames.OrgOwner,   p => p.RequireRole("Admin", "QuanLy"));
     // OrgMember: Admin + Quản lý + Đối tác (quản lý khách, xem báo cáo)
-    options.AddPolicy("OrgMember",  p => p.RequireRole("Admin", "QuanLy", "DoiTac"));
+    options.AddPolicy(PolicyNames.OrgMember,  p => p.RequireRole("Admin", "QuanLy", "DoiTac"));
     // Scanner: tất cả 4 role đều quét QR được
-    options.AddPolicy("Scanner",    p => p.RequireRole("Admin", "QuanLy", "DoiTac", "NhanVien"));
+    options.AddPolicy(PolicyNames.Scanner,    p => p.RequireRole("Admin", "QuanLy", "DoiTac", "NhanVien"));
 });
 
 // CORS
@@ -123,6 +196,10 @@ builder.Services.AddCors(options =>
     options.AddPolicy("Default", policy =>
     {
         var origins = builder.Configuration.GetSection("AllowedOrigins").Get<string[]>();
+        // Startup safety: wildcard origins not allowed when credentials are enabled
+        if (origins != null && origins.Any(o => o.Contains("*")))
+            throw new InvalidOperationException("CORS: Wildcard origins are not allowed with credentials. Specify exact origins in AllowedOrigins.");
+
         if (origins != null && origins.Length > 0)
             policy.WithOrigins(origins);
         else if (builder.Environment.IsDevelopment())
@@ -134,12 +211,29 @@ builder.Services.AddCors(options =>
     });
 });
 
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(c =>
+{
+    c.SwaggerDoc("v1", new Microsoft.OpenApi.Models.OpenApiInfo { Title = "SKCheckin API", Version = "v1" });
+});
+
 builder.Services.AddControllersWithViews()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+    })
     .ConfigureApiBehaviorOptions(options =>
     {
         options.SuppressModelStateInvalidFilter = true;
     });
-builder.Services.AddSignalR();
+var signalRBuilder = builder.Services.AddSignalR();
+if (!string.IsNullOrWhiteSpace(redisConnectionString))
+{
+    signalRBuilder.AddStackExchangeRedis(redisConnectionString, options =>
+    {
+        options.Configuration.ChannelPrefix = StackExchange.Redis.RedisChannel.Literal("sk-checkin-signalr");
+    });
+}
 builder.Services.AddAntiforgery(options =>
 {
     options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
@@ -153,9 +247,11 @@ builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(dpKeysPath))
     .SetApplicationName("SKCheckin");
 builder.Services.AddScoped<SKCheckin.Web.Filters.EventAccessFilter>();
+builder.Services.AddScoped<SKCheckin.Web.Filters.IdempotencyFilter>();
+builder.Services.AddScoped<SKCheckin.Application.Contracts.Services.IRealtimeNotificationService, SKCheckin.Web.Services.SignalRNotificationService>();
 
 // Health checks
-builder.Services.AddHealthChecks()
+var healthChecks = builder.Services.AddHealthChecks()
     .AddDbContextCheck<SKCheckin.Infrastructure.Data.AppDbContext>()
     .AddCheck("disk_space", () =>
     {
@@ -173,11 +269,21 @@ builder.Services.AddHealthChecks()
             : Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Healthy($"Disk OK: {freeGb:F1} GB free");
     });
 
+// Redis health check (only if Redis configured)
+if (!string.IsNullOrWhiteSpace(redisConnectionString))
+{
+    healthChecks.AddRedis(redisConnectionString, name: "redis", failureStatus: Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Degraded);
+}
+
 // Request size limits & server hardening
 builder.WebHost.ConfigureKestrel(options =>
 {
     options.Limits.MaxRequestBodySize = 20 * 1024 * 1024; // 20MB
     options.AddServerHeader = false; // Suppress "Server: Kestrel" header
+    // Explicit timeouts so slow connections don't hold Kestrel threads indefinitely.
+    // Import wizard uploads large Excel files on event-day wifi — 5 min is generous.
+    options.Limits.KeepAliveTimeout = TimeSpan.FromMinutes(5);
+    options.Limits.RequestHeadersTimeout = TimeSpan.FromMinutes(2);
 });
 
 var app = builder.Build();
@@ -198,6 +304,23 @@ if (string.IsNullOrWhiteSpace(connStr) || connStr.Contains("OVERRIDE_VIA"))
             "Database connection string is not configured. Set via environment variable 'ConnectionStrings__DefaultConnection'.");
 }
 
+// Validate Redis connection at startup (warn if configured but unreachable)
+if (!string.IsNullOrWhiteSpace(redisConnectionString))
+{
+    try
+    {
+        using var testConn = await StackExchange.Redis.ConnectionMultiplexer.ConnectAsync(redisConnectionString);
+        if (testConn.IsConnected)
+            Log.Information("Redis connected successfully at startup");
+        else
+            Log.Warning("Redis connection string configured but cannot connect - SignalR backplane and distributed cache will not function");
+    }
+    catch (Exception ex)
+    {
+        Log.Warning(ex, "Redis startup validation failed - SignalR backplane and distributed cache may not function");
+    }
+}
+
 // Auto migrate database (use --no-migrate to skip)
 if (!args.Contains("--no-migrate"))
 {
@@ -214,6 +337,16 @@ if (!args.Contains("--no-migrate"))
     }
 }
 
+// Correlation ID enrichment — push HttpContext.TraceIdentifier into Serilog LogContext
+app.Use(async (ctx, next) =>
+{
+    using (Serilog.Context.LogContext.PushProperty("RequestId", ctx.TraceIdentifier))
+    using (Serilog.Context.LogContext.PushProperty("UserName", ctx.User?.Identity?.Name ?? "-"))
+    {
+        await next();
+    }
+});
+
 // Global exception handler
 app.UseMiddleware<GlobalExceptionMiddleware>();
 
@@ -229,7 +362,12 @@ app.UseForwardedHeaders(new ForwardedHeadersOptions
     }
 });
 
-if (!app.Environment.IsDevelopment())
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI(c => c.SwaggerEndpoint("/swagger/v1/swagger.json", "SKCheckin API v1"));
+}
+else
 {
     app.UseExceptionHandler("/Home/Error");
     app.UseHsts();
@@ -260,8 +398,8 @@ app.Use(async (context, next) =>
     context.Response.Headers.Append("Permissions-Policy", "camera=(self), microphone=(), geolocation=(), payment=()");
     context.Response.Headers.Append("Cross-Origin-Opener-Policy", "same-origin");
     context.Response.Headers.Append("Content-Security-Policy",
-        $"default-src 'self'; script-src 'self' 'nonce-{nonce}' https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; " +
-        $"style-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://fonts.googleapis.com; " +
+        $"default-src 'self'; script-src 'self' 'nonce-{nonce}' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; " +
+        $"style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; " +
         "font-src 'self' https://fonts.gstatic.com; " +
         "img-src 'self' data: blob:; " +
         "frame-src https://www.photopea.com; " +
@@ -287,6 +425,14 @@ app.UseStaticFiles(new StaticFileOptions
 {
     OnPrepareResponse = ctx =>
     {
+        // Cache immutable assets (CSS, JS, fonts) aggressively — the Tailwind build output
+        // and CDN URLs include content hashes, so a new deploy serves new URLs automatically.
+        // Uploads (backgrounds) get a shorter cache because they can be replaced by admin.
+        var path = ctx.File.PhysicalPath ?? "";
+        if (path.Contains("uploads", StringComparison.OrdinalIgnoreCase))
+            ctx.Context.Response.Headers.CacheControl = "public, max-age=86400"; // 1 day
+        else
+            ctx.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable"; // 1 year
         if (ctx.File.PhysicalPath != null &&
             ctx.File.PhysicalPath.Contains(Path.Combine("wwwroot", "uploads"), StringComparison.OrdinalIgnoreCase) &&
             !ctx.File.PhysicalPath.Contains(Path.Combine("uploads", "backgrounds"), StringComparison.OrdinalIgnoreCase))
@@ -298,12 +444,18 @@ app.UseStaticFiles(new StaticFileOptions
     }
 });
 app.UseRouting();
+// Prometheus metrics — collects http_request_duration, in_flight_requests, received/sent bytes.
+// Must sit between UseRouting and UseEndpoints so it sees the route template label.
+app.UseHttpMetrics();
 app.UseCors("Default");
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllerRoute(name: "default", pattern: "{controller=Home}/{action=Index}/{id?}");
 app.MapControllers();
+
+// /metrics endpoint — Prometheus scrape target. Admin-only so we don't leak internals publicly.
+app.MapMetrics("/metrics").RequireAuthorization("SuperAdmin");
 
 // SignalR hubs
 app.MapHub<SKCheckin.Web.Hubs.CheckinHub>("/hubs/checkin");
@@ -316,5 +468,23 @@ app.MapHealthChecks("/health/live", new Microsoft.AspNetCore.Diagnostics.HealthC
 }).AllowAnonymous();
 
 app.MapHealthChecks("/health/ready").RequireAuthorization("SuperAdmin");
+
+// Graceful shutdown — drain in-flight requests before the process exits.
+// NSSM sends a console close event which triggers IHostApplicationLifetime.ApplicationStopping.
+// We log the shutdown so ops knows it was intentional (not a crash) in the Telegram alert feed.
+var lifetime = app.Services.GetRequiredService<IHostApplicationLifetime>();
+lifetime.ApplicationStopping.Register(() =>
+{
+    Log.Warning("Application shutting down — draining in-flight requests...");
+    // Give Kestrel up to 10 seconds to finish in-flight requests.
+    // NSSM AppStopMethodConsole is set to 10000ms — this must be ≤ that.
+    Thread.Sleep(TimeSpan.FromSeconds(8));
+    Log.Information("Shutdown drain complete.");
+});
+lifetime.ApplicationStopped.Register(() =>
+{
+    Log.Information("Application stopped.");
+    Log.CloseAndFlush(); // Ensure all log sinks (including Telegram) flush before process exits.
+});
 
 app.Run();

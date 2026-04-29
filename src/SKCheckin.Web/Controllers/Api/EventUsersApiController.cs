@@ -1,71 +1,73 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using SKCheckin.Domain.Enums;
-using SKCheckin.Domain.Entities;
-using SKCheckin.Domain.Interfaces;
+using SKCheckin.Application.Common;
+using SKCheckin.Application.Features.EventUsers;
+using SKCheckin.Application.Features.EventUsers.DTOs;
+using SKCheckin.Web.Filters;
 
 namespace SKCheckin.Web.Controllers.Api;
 
 [ApiController]
 [Route("api/events/{eventId:guid}/users")]
-[Authorize(Policy = "EventAdmin")]
+[Authorize(Policy = PolicyNames.OrgOwner)]
 public class EventUsersApiController : ControllerBase
 {
-    private readonly IUnitOfWork _uow;
+    private readonly IEventUserService _eventUserService;
 
-    public EventUsersApiController(IUnitOfWork uow) => _uow = uow;
+    public EventUsersApiController(IEventUserService eventUserService)
+    {
+        _eventUserService = eventUserService;
+    }
 
     [HttpGet]
     public async Task<IActionResult> GetAll(Guid eventId)
     {
-        var eventUsers = await _uow.EventUsers.GetByEventAsync(eventId);
-        var result = eventUsers.Select(eu => new
-        {
-            eu.Id,
-            eu.EventId,
-            eu.UserId,
-            UserName = eu.User?.FullName,
-            UserEmail = eu.User?.Email,
-            eu.Role
-        });
-        return Ok(new { success = true, data = result });
+        var result = await _eventUserService.GetByEventAsync(eventId);
+        if (!result.Success)
+            return MapFailure(result.Message);
+
+        return Ok(result.Data);
+    }
+
+    [HttpGet("available")]
+    public async Task<IActionResult> GetAvailableUsers(Guid eventId)
+    {
+        var result = await _eventUserService.GetAvailableUsersAsync(eventId);
+        if (!result.Success)
+            return MapFailure(result.Message);
+
+        return Ok(result.Data);
     }
 
     [HttpPost]
+    [ServiceFilter(typeof(IdempotencyFilter))]
     public async Task<IActionResult> Assign(Guid eventId, [FromBody] AssignEventUserRequest request)
     {
-        var existing = await _uow.EventUsers.GetByEventAndUserAsync(eventId, request.UserId);
-        if (existing != null)
-        {
-            existing.Role = request.Role;
-            await _uow.EventUsers.UpdateAsync(existing);
-        }
-        else
-        {
-            var eventUser = new EventUser
-            {
-                EventId = eventId,
-                UserId = request.UserId,
-                Role = request.Role
-            };
-            await _uow.EventUsers.AddAsync(eventUser);
-        }
+        var result = await _eventUserService.AssignAsync(eventId, request);
+        if (!result.Success)
+            return BadRequest(new { success = false, message = result.Message });
 
-        await _uow.SaveChangesAsync();
-        return Ok(new { success = true, message = "User assigned to event." });
+        return Ok(new { success = true, message = result.Message });
     }
 
     [HttpDelete("{userId:guid}")]
     public async Task<IActionResult> Remove(Guid eventId, Guid userId)
     {
-        var existing = await _uow.EventUsers.GetByEventAndUserAsync(eventId, userId);
-        if (existing == null)
-            return NotFound(new { success = false, message = "User not assigned to this event." });
+        var result = await _eventUserService.RemoveAsync(eventId, userId);
+        if (!result.Success)
+            return MapFailure(result.Message);
 
-        await _uow.EventUsers.DeleteAsync(existing.Id);
-        await _uow.SaveChangesAsync();
-        return Ok(new { success = true, message = "User removed from event." });
+        return Ok(new { success = true, message = result.Message });
+    }
+
+    private IActionResult MapFailure(string? message)
+    {
+        if (message == Msg.NoPermission || message == Msg.NoManagePermission)
+            return Forbid();
+
+        if (message == Msg.EventNotFound || message == Msg.UserNotFound)
+            return NotFound(new { success = false, message });
+
+        return BadRequest(new { success = false, message });
     }
 }
-
-public record AssignEventUserRequest(Guid UserId, EventRole Role);

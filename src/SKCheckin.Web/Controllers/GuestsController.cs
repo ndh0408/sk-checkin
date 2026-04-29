@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SKCheckin.Application.Common;
+using SKCheckin.Application.Contracts.Services;
 using SKCheckin.Application.Features.Events;
 using SKCheckin.Application.Features.Guests;
 using SKCheckin.Application.Features.Guests.DTOs;
@@ -7,18 +9,22 @@ using SKCheckin.Web.Filters;
 
 namespace SKCheckin.Web.Controllers;
 
-[Authorize]
+[Authorize(Policy = PolicyNames.OrgMember)]
 [ServiceFilter(typeof(EventAccessFilter))]
 [Route("Guests/{eventId:guid}")]
 public class GuestsController : Controller
 {
     private readonly IGuestService _guestService;
     private readonly IEventService _eventService;
+    private readonly IGuestExportService _exportService;
+    private readonly IGuestImportService _importService;
 
-    public GuestsController(IGuestService guestService, IEventService eventService)
+    public GuestsController(IGuestService guestService, IEventService eventService, IGuestExportService exportService, IGuestImportService importService)
     {
         _guestService = guestService;
         _eventService = eventService;
+        _exportService = exportService;
+        _importService = importService;
     }
 
     private async Task LoadEventToViewBag(Guid eventId)
@@ -28,20 +34,12 @@ public class GuestsController : Controller
     }
 
     [HttpGet("")]
-    public async Task<IActionResult> Index(Guid eventId, int page = 1, int pageSize = 20, string? search = null, string? group = null, string? status = null)
+    public async Task<IActionResult> Index(Guid eventId)
     {
-        await LoadEventToViewBag(eventId);
-
-        var result = await _guestService.GetByEventAsync(eventId, page, pageSize, search, group, status);
+        var eventResult = await _eventService.GetByIdAsync(eventId);
         ViewBag.EventId = eventId;
-        ViewBag.Search = search;
-        ViewBag.Group = group;
-        ViewBag.Status = status;
-        ViewBag.Page = page;
-        ViewBag.PageSize = pageSize;
-        ViewBag.TotalPages = result.TotalPages;
-        ViewBag.TotalCount = result.TotalCount;
-        return View(result.Data);
+        ViewBag.EventName = eventResult.Data?.EventName;
+        return View();
     }
 
     [HttpGet("Create")]
@@ -56,6 +54,8 @@ public class GuestsController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(Guid eventId, CreateGuestRequest request)
     {
+        request = request with { EventId = eventId };
+
         if (!ModelState.IsValid)
         {
             await LoadEventToViewBag(eventId);
@@ -66,14 +66,36 @@ public class GuestsController : Controller
         var result = await _guestService.CreateAsync(request);
         if (!result.Success)
         {
-            ModelState.AddModelError(string.Empty, result.Message ?? "Failed to create guest.");
+            ModelState.AddModelError(string.Empty, result.Message ?? "Không thể thêm khách mời.");
             await LoadEventToViewBag(eventId);
             ViewBag.EventId = eventId;
             return View(request);
         }
 
-        TempData["Success"] = "Guest created successfully.";
+        TempData["Success"] = "Thêm khách mời thành công.";
         return RedirectToAction(nameof(Index), new { eventId });
+    }
+
+    [HttpPost("BulkCreate")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> BulkCreate(Guid eventId, BulkCreateGuestRequest request)
+    {
+        var result = await _importService.BulkCreateFromTextAsync(eventId, request.NamesText, request.SlotCount);
+        if (!result.Success)
+            return Json(new { success = false, message = result.Message });
+
+        return Json(new { success = true, count = result.Data!.SuccessCount, errors = result.Data.Errors });
+    }
+
+    [HttpGet("Details/{id:guid}")]
+    public async Task<IActionResult> Details(Guid eventId, Guid id)
+    {
+        await LoadEventToViewBag(eventId);
+        ViewBag.EventId = eventId;
+
+        var result = await _guestService.GetByIdAsync(id);
+        if (!result.Success || result.Data!.EventId != eventId) return NotFound();
+        return View(result.Data);
     }
 
     [HttpGet("Edit/{id:guid}")]
@@ -83,7 +105,7 @@ public class GuestsController : Controller
         ViewBag.EventId = eventId;
 
         var result = await _guestService.GetByIdAsync(id);
-        if (!result.Success) return NotFound();
+        if (!result.Success || result.Data!.EventId != eventId) return NotFound();
         return View(result.Data);
     }
 
@@ -91,25 +113,29 @@ public class GuestsController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Edit(Guid eventId, Guid id, UpdateGuestRequest request)
     {
+        // Prevent cross-event IDOR: verify guest belongs to the route eventId
+        var existing = await _guestService.GetByIdAsync(id);
+        if (!existing.Success || existing.Data!.EventId != eventId)
+            return NotFound();
+
         if (!ModelState.IsValid)
         {
             await LoadEventToViewBag(eventId);
             ViewBag.EventId = eventId;
-            var current = await _guestService.GetByIdAsync(id);
-            return View(current.Data);
+            return View(existing.Data);
         }
 
         var result = await _guestService.UpdateAsync(id, request);
         if (!result.Success)
         {
-            ModelState.AddModelError(string.Empty, result.Message ?? "Failed to update guest.");
+            ModelState.AddModelError(string.Empty, result.Message ?? "Không thể cập nhật khách mời.");
             await LoadEventToViewBag(eventId);
             ViewBag.EventId = eventId;
             var current = await _guestService.GetByIdAsync(id);
             return View(current.Data);
         }
 
-        TempData["Success"] = "Guest updated successfully.";
+        TempData["Success"] = "Cập nhật khách mời thành công.";
         return RedirectToAction(nameof(Index), new { eventId });
     }
 
@@ -117,11 +143,19 @@ public class GuestsController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Delete(Guid eventId, Guid id)
     {
+        // Prevent cross-event IDOR: verify guest belongs to the route eventId
+        var existing = await _guestService.GetByIdAsync(id);
+        if (!existing.Success || existing.Data!.EventId != eventId)
+        {
+            TempData["Error"] = "Không tìm thấy khách mời trong sự kiện này.";
+            return RedirectToAction(nameof(Index), new { eventId });
+        }
+
         var result = await _guestService.DeleteAsync(id);
         if (!result.Success)
-            TempData["Error"] = result.Message ?? "Failed to delete guest.";
+            TempData["Error"] = result.Message ?? "Không thể xóa khách mời.";
         else
-            TempData["Success"] = "Guest deleted successfully.";
+            TempData["Success"] = "Xóa khách mời thành công.";
 
         return RedirectToAction(nameof(Index), new { eventId });
     }
@@ -164,7 +198,7 @@ public class GuestsController : Controller
         }
 
         using var stream = file.OpenReadStream();
-        var result = await _guestService.ImportFromFileAsync(eventId, stream, file.FileName, columnMappings);
+        var result = await _importService.ImportFromFileAsync(eventId, stream, file.FileName, columnMappings);
 
         if (!result.Success)
         {
@@ -183,16 +217,47 @@ public class GuestsController : Controller
         return RedirectToAction(nameof(Index), new { eventId });
     }
 
-    [HttpPost("GenerateQr")]
+    [HttpPost("ExportGuests")]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> GenerateQr(Guid eventId, List<Guid>? guestIds = null)
+    public async Task<IActionResult> ExportGuests(Guid eventId)
     {
-        var result = await _guestService.GenerateQrCodesAsync(eventId, guestIds);
+        var result = await _exportService.ExportToExcelAsync(eventId);
         if (!result.Success)
-            TempData["Error"] = result.Message ?? "Failed to generate QR codes.";
-        else
-            TempData["Success"] = $"Generated QR codes for {result.Data} guests.";
+        {
+            TempData["Error"] = result.Message;
+            return RedirectToAction(nameof(Index), new { eventId });
+        }
 
-        return RedirectToAction(nameof(Index), new { eventId });
+        return File(result.Data!, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            $"guests_{eventId:N}.xlsx");
+    }
+
+    [HttpPost("DownloadAllQr")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DownloadAllQr(Guid eventId)
+    {
+        var result = await _exportService.ExportQrZipAsync(eventId);
+        if (!result.Success)
+        {
+            TempData["Error"] = result.Message;
+            return RedirectToAction(nameof(Index), new { eventId });
+        }
+
+        return File(result.Data!, "application/zip", $"QR_codes_{eventId:N}.zip");
+    }
+
+    [HttpPost("ExportCheckinReport")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ExportCheckinReport(Guid eventId)
+    {
+        var result = await _exportService.ExportCheckinReportAsync(eventId);
+        if (!result.Success)
+        {
+            TempData["Error"] = result.Message;
+            return RedirectToAction(nameof(Index), new { eventId });
+        }
+
+        return File(result.Data!, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            $"checkin_report_{eventId:N}.xlsx");
     }
 }

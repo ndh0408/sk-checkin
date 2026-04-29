@@ -8,6 +8,9 @@ public class AuditLog
     public string Action { get; set; } = string.Empty;
     public string? EntityType { get; set; }
     public string? EntityId { get; set; }
+    public Guid? EventId { get; set; }
+    public string? EventName { get; set; }
+    public string? Detail { get; set; }
     public string? OldValues { get; set; }
     public string? NewValues { get; set; }
     public string? IpAddress { get; set; }

@@ -9,7 +9,7 @@ public class User : BaseEntity
     public string Email { get; set; } = string.Empty;
     public string PasswordHash { get; set; } = string.Empty;
     public string FullName { get; set; } = string.Empty;
-    public UserRole Role { get; set; } = UserRole.Viewer;
+    public UserRole Role { get; set; } = UserRole.DoiTac;
     public bool IsActive { get; set; } = true;
     public DateTime? LastLoginAt { get; set; }
     public string? LastLoginIp { get; set; }
@@ -17,6 +17,11 @@ public class User : BaseEntity
     public DateTime? RefreshTokenExpiry { get; set; }
     public int FailedLoginCount { get; set; }
     public DateTime? LockoutEnd { get; set; }
+    public string? InvitationToken { get; set; }
+    public DateTime? InvitationExpiry { get; set; }
+    public bool IsPasswordSet { get; set; }
+    public string? ResetPasswordToken { get; set; }
+    public DateTime? ResetPasswordExpiry { get; set; }
 
     // Domain methods
     public bool IsLockedOut() => LockoutEnd.HasValue && LockoutEnd.Value > DateTime.UtcNow;

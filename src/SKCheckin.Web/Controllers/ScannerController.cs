@@ -16,9 +16,17 @@ public class ScannerController : Controller
 
     public async Task<IActionResult> Index(Guid? eventId = null)
     {
-        var eventsResult = await _eventService.GetAllAsync(1, 100);
+        var eventsResult = await _eventService.GetCheckinOpenEventsAsync();
         ViewBag.Events = eventsResult.Data;
         ViewBag.SelectedEventId = eventId;
+
+        // If selected event is not in the open list, clear selection
+        if (eventId.HasValue && eventsResult.Data != null && !eventsResult.Data.Any(e => e.Id == eventId.Value))
+        {
+            ViewBag.SelectedEventId = null;
+            ViewBag.EventClosed = true;
+        }
+
         return View();
     }
 }

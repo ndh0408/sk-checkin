@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using SKCheckin.Application.Common;
 using SKCheckin.Application.Contracts.Services;
@@ -8,211 +9,412 @@ using SKCheckin.Application.Features.Guests.DTOs;
 using SKCheckin.Domain.Entities;
 using SKCheckin.Domain.Enums;
 using SKCheckin.Domain.Interfaces;
+using static SKCheckin.Application.Common.BusinessRules;
+using static SKCheckin.Application.Common.Msg;
 
 namespace SKCheckin.Infrastructure.Services;
 
 public class CheckinService : ICheckinService
 {
+    private static DateTime ToVnTime(DateTime utc) => TimeZoneHelper.ToVietnamTime(utc);
+
     private readonly IUnitOfWork _uow;
     private readonly IQrCodeService _qrService;
     private readonly ICurrentUserService _currentUser;
+    private readonly IEventAuthorizationService _eventAuth;
+    private readonly IMemoryCache _cache;
     private readonly ILogger<CheckinService> _logger;
 
-    public CheckinService(IUnitOfWork uow, IQrCodeService qrService, ICurrentUserService currentUser, ILogger<CheckinService> logger)
+    public CheckinService(IUnitOfWork uow, IQrCodeService qrService, ICurrentUserService currentUser, IEventAuthorizationService eventAuth, IMemoryCache cache, ILogger<CheckinService> logger)
     {
         _uow = uow;
         _qrService = qrService;
         _currentUser = currentUser;
+        _eventAuth = eventAuth;
+        _cache = cache;
         _logger = logger;
     }
 
     public async Task<Result<CheckinResponse>> ProcessCheckinAsync(CheckinRequest request, string? ipAddress = null)
     {
+        if (!await _eventAuth.CanAccessEventAsync(request.EventId))
+            return Fail(NoPermission);
+
         var ev = await _uow.Events.GetByIdAsync(request.EventId);
         if (ev == null)
-            return Result<CheckinResponse>.Ok(new CheckinResponse(false, CheckinStatus.NotCheckedIn, null, "Event not found.", "red"));
+            return Fail(EventNotFound);
 
-        // Verify QR
-        if (!_qrService.VerifyQrToken(request.QrData, ev.QrSecret, out var eventId, out var guestId, out var invitationCode))
+        var qrResult = VerifyQrSignature(request, ev);
+        if (qrResult != null)
         {
-            await LogCheckin(request, null, false, "Invalid QR signature", ipAddress);
-            await _uow.SaveChangesAsync();
-            return Result<CheckinResponse>.Ok(new CheckinResponse(false, CheckinStatus.NotCheckedIn, null, "QR code không hợp lệ!", "red"));
+            await LogInvalidScan(request, null, qrResult.Value.reason, ipAddress);
+            return Fail(qrResult.Value.message);
         }
 
-        if (eventId != request.EventId)
+        if (ev.TryActivate())
         {
-            await LogCheckin(request, null, false, "QR does not belong to this event", ipAddress);
+            await _uow.Events.UpdateAsync(ev);
             await _uow.SaveChangesAsync();
-            return Result<CheckinResponse>.Ok(new CheckinResponse(false, CheckinStatus.NotCheckedIn, null, "QR không thuộc sự kiện này!", "red"));
         }
 
-        // Check-in window validation
         if (!ev.IsCheckinOpen())
         {
-            await LogCheckin(request, null, false, "Check-in window closed", ipAddress);
-            await _uow.SaveChangesAsync();
-            return Result<CheckinResponse>.Ok(new CheckinResponse(false, CheckinStatus.NotCheckedIn, null,
-                "Check-in chưa mở hoặc đã đóng!", "red"));
+            await LogInvalidScan(request, null, "Check-in window closed", ipAddress);
+            return Fail(CheckinNotOpen);
         }
 
-        // Use Serializable isolation to prevent race condition on concurrent scans
-        await _uow.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
-        try
+        return await ProcessCheckinTransactional(request, ev, ipAddress);
+    }
+
+    private async Task LogInvalidScan(CheckinRequest request, Guest? guest, string reason, string? ipAddress)
+    {
+        await LogCheckin(request, guest, false, reason, ipAddress);
+        await _uow.SaveChangesAsync();
+    }
+
+    private (string reason, string message)? VerifyQrSignature(CheckinRequest request, Event ev)
+    {
+        if (!_qrService.VerifyQrToken(request.QrData, ev.QrSecret, out var eventId, out _, out _))
+            return ("Invalid QR signature", InvalidQr);
+
+        if (eventId != request.EventId)
+            return ("QR does not belong to this event", QrWrongEvent);
+
+        return null;
+    }
+
+    private async Task<Result<CheckinResponse>> ProcessCheckinTransactional(CheckinRequest request, Event ev, string? ipAddress)
+    {
+        _qrService.VerifyQrToken(request.QrData, ev.QrSecret, out _, out var guestId, out _);
+
+        const int maxRetries = 3;
+        for (int attempt = 1; attempt <= maxRetries; attempt++)
         {
-            var guest = await _uow.Guests.Query()
-                .Where(g => g.Id == guestId && g.EventId == eventId && !g.IsDeleted)
-                .FirstOrDefaultAsync();
+            await _uow.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+            try
+            {
+                var evFresh = await _uow.Events.GetByIdAsync(request.EventId);
+                if (evFresh == null || !evFresh.IsCheckinOpen())
+                {
+                    await _uow.RollbackAsync();
+                    return Fail(CheckinNotOpen);
+                }
 
-            if (guest == null)
+                var guest = await _uow.Guests.Query()
+                    .Where(g => g.Id == guestId && g.EventId == request.EventId && !g.IsDeleted)
+                    .FirstOrDefaultAsync();
+
+                var validationResult = await ValidateGuest(request, guest, ipAddress);
+                if (validationResult != null)
+                {
+                    await _uow.SaveChangesAsync();
+                    await _uow.CommitAsync();
+                    return validationResult;
+                }
+
+                var gate = await ResolveGate(request);
+                guest!.MarkCheckedIn(gate?.GateName, _currentUser.UserName);
+                await _uow.Guests.UpdateAsync(guest);
+
+                await LogCheckin(request, guest, true, null, ipAddress);
+                await LogAudit(ev, guest, gate, ipAddress);
+
+                await _uow.SaveChangesAsync();
+                await _uow.CommitAsync();
+
+                _cache.Remove($"stats:{request.EventId}");
+
+                _logger.LogInformation("Checkin success: {GuestName} ({GuestCode}) at {Gate}", guest.FullName, guest.GuestCode, gate?.GateName);
+
+                return Result<CheckinResponse>.Ok(new CheckinResponse(true, CheckinStatus.CheckedIn, MapToCheckinInfo(guest),
+                    CheckinSuccess, "green"));
+            }
+            catch (Exception ex) when (IsTransientConflict(ex) && attempt < maxRetries)
             {
                 await _uow.RollbackAsync();
-                await LogCheckin(request, null, false, "Guest not found", ipAddress);
-                await _uow.SaveChangesAsync();
-                return Result<CheckinResponse>.Ok(new CheckinResponse(false, CheckinStatus.NotCheckedIn, null, "Không tìm thấy khách mời!", "red"));
+                _logger.LogWarning("Serialization conflict on checkin attempt {Attempt}, retrying. Guest: {GuestId}", attempt, guestId);
+                await Task.Delay(TimeSpan.FromMilliseconds(50 * attempt));
+                continue;
             }
-
-            // Verify QR token matches current guest token (supports revocation)
-            if (!string.IsNullOrEmpty(guest.QrToken) && guest.QrToken != request.QrData)
+            catch (Exception ex)
             {
                 await _uow.RollbackAsync();
-                await LogCheckin(request, guest, false, "QR token revoked", ipAddress);
-                await _uow.SaveChangesAsync();
-                return Result<CheckinResponse>.Ok(new CheckinResponse(false, CheckinStatus.NotCheckedIn, null, "QR code đã bị thu hồi!", "red"));
+                _logger.LogError(ex, "Checkin error for event {EventId}, guest {GuestId}", request.EventId, guestId);
+                return Result<CheckinResponse>.Fail("Lỗi hệ thống, vui lòng thử lại.");
             }
-
-            var guestInfo = MapToCheckinInfo(guest);
-
-            // Cancelled guest
-            if (guest.CheckinStatus == CheckinStatus.Cancelled)
-            {
-                await _uow.RollbackAsync();
-                await LogCheckin(request, guest, false, "Guest cancelled", ipAddress);
-                await _uow.SaveChangesAsync();
-                return Result<CheckinResponse>.Ok(new CheckinResponse(false, CheckinStatus.Cancelled, guestInfo,
-                    "Khách mời đã bị hủy!", "red"));
-            }
-
-            // Check-in policy: count valid checkins from DB
-            var checkinCount = await _uow.Checkins.Query()
-                .CountAsync(c => c.GuestId == guestId && c.EventId == eventId && c.IsValid);
-
-            // Single check-in mode: already checked in
-            if (!ev.AllowMultipleCheckin && guest.CheckinStatus == CheckinStatus.CheckedIn)
-            {
-                await _uow.RollbackAsync();
-                await LogCheckin(request, guest, false, "Already checked in", ipAddress);
-                await _uow.SaveChangesAsync();
-                return Result<CheckinResponse>.Ok(new CheckinResponse(false, CheckinStatus.CheckedIn, guestInfo,
-                    $"Khách đã check-in lúc {guest.CheckinTime:HH:mm dd/MM}", "yellow"));
-            }
-
-            // Multiple check-in mode: check max count
-            if (ev.AllowMultipleCheckin && checkinCount >= ev.MaxCheckinPerGuest)
-            {
-                await _uow.RollbackAsync();
-                await LogCheckin(request, guest, false, "Max checkins reached", ipAddress);
-                await _uow.SaveChangesAsync();
-                return Result<CheckinResponse>.Ok(new CheckinResponse(false, CheckinStatus.CheckedIn, guestInfo,
-                    $"Đã đạt số lần check-in tối đa ({ev.MaxCheckinPerGuest})!", "yellow"));
-            }
-
-            // Process checkin
-            var gate = request.GateId.HasValue ? await _uow.Gates.GetByIdAsync(request.GateId.Value) : null;
-
-            guest.MarkCheckedIn(gate?.GateName, _currentUser.UserName);
-            await _uow.Guests.UpdateAsync(guest);
-
-            await LogCheckin(request, guest, true, null, ipAddress);
-            await _uow.SaveChangesAsync();
-            await _uow.CommitAsync();
-
-            guestInfo = MapToCheckinInfo(guest);
-            _logger.LogInformation("Checkin success: {GuestName} ({GuestCode}) at {Gate}", guest.FullName, guest.GuestCode, gate?.GateName);
-
-            return Result<CheckinResponse>.Ok(new CheckinResponse(true, CheckinStatus.CheckedIn, guestInfo,
-                "Check-in thành công!", "green"));
         }
-        catch (Exception ex)
+
+        _logger.LogError("Checkin exhausted {MaxRetries} retries for guest {GuestId}", maxRetries, guestId);
+        return Result<CheckinResponse>.Fail("Hệ thống đang bận, vui lòng thử lại.");
+    }
+
+    private static bool IsTransientConflict(Exception ex)
+    {
+        for (var e = ex; e != null; e = e.InnerException)
         {
-            await _uow.RollbackAsync();
-            _logger.LogError(ex, "Checkin error for event {EventId}, guest {GuestId}", request.EventId, guestId);
-            return Result<CheckinResponse>.Ok(new CheckinResponse(false, CheckinStatus.NotCheckedIn, null,
-                "Lỗi hệ thống, vui lòng thử lại!", "red"));
+            if (e is Npgsql.PostgresException pg && pg.SqlState == "40001") return true;
+            if (e is DbUpdateConcurrencyException) return true;
         }
+        return false;
+    }
+
+    private async Task<Result<CheckinResponse>?> ValidateGuest(CheckinRequest request, Guest? guest, string? ipAddress)
+    {
+        if (guest == null)
+        {
+            await LogCheckin(request, null, false, "Guest not found", ipAddress);
+            return Fail(GuestNotFound);
+        }
+
+        if (string.IsNullOrEmpty(guest.QrToken))
+        {
+            await LogCheckin(request, guest, false, "QR not generated", ipAddress);
+            return Fail(QrNotGenerated);
+        }
+
+        if (guest.QrToken != request.QrData)
+        {
+            await LogCheckin(request, guest, false, "QR token revoked", ipAddress);
+            return Fail(QrRevoked);
+        }
+
+        if (guest.CheckinStatus == CheckinStatus.Cancelled)
+        {
+            await LogCheckin(request, guest, false, "Guest cancelled", ipAddress);
+            var response = new CheckinResponse(false, CheckinStatus.Cancelled, MapToCheckinInfo(guest), GuestCancelled, "red");
+            return Result<CheckinResponse>.Fail(response, GuestCancelled);
+        }
+
+        if (guest.CheckinStatus == CheckinStatus.CheckedIn)
+        {
+            await LogCheckin(request, guest, false, "Already checked in", ipAddress);
+            var message = $"Khách đã check-in lúc {ToVnTime(guest.CheckinTime!.Value):HH:mm dd/MM}";
+            var response = new CheckinResponse(false, CheckinStatus.CheckedIn, MapToCheckinInfo(guest), message, "yellow");
+            return Result<CheckinResponse>.Fail(response, message);
+        }
+
+        return null;
+    }
+
+    private async Task<Gate?> ResolveGate(CheckinRequest request)
+    {
+        if (!request.GateId.HasValue) return null;
+        var gate = await _uow.Gates.GetByIdAsync(request.GateId.Value);
+        return gate != null && gate.EventId == request.EventId ? gate : null;
+    }
+
+    private async Task LogAudit(Event ev, Guest guest, Gate? gate, string? ipAddress)
+    {
+        await _uow.AuditLogs.LogAsync(new AuditLog
+        {
+            UserId = _currentUser.UserId,
+            UserName = _currentUser.UserName,
+            Action = "Checkin",
+            EntityType = "Guest",
+            EntityId = guest.Id.ToString(),
+            EventId = ev.Id,
+            EventName = ev.EventName,
+            Detail = $"Check-in \"{guest.FullName}\" ({guest.SlotCount} vé){(gate != null ? $" tại cổng {gate.GateName}" : "")}",
+            IpAddress = ipAddress
+        });
     }
 
     public async Task<Result<List<RecentCheckinDto>>> GetRecentAsync(Guid eventId, int count = 20)
     {
+        if (!await _eventAuth.CanAccessEventAsync(eventId))
+            return Result<List<RecentCheckinDto>>.Fail(NoPermission);
+
         var checkins = await _uow.Checkins.GetRecentByEventAsync(eventId, count);
         var dtos = checkins.Where(c => c.Guest != null).Select(c => new RecentCheckinDto(
-            c.GuestId!.Value, c.Guest!.FullName, c.Guest.Company,
-            c.Guest.GuestGroup, c.Guest.TicketType,
-            c.Guest.TableNumber, c.Guest.Zone,
-            c.ScannedAt, c.Gate?.GateName, c.Guest.IsVip
+            c.GuestId!.Value, c.Guest!.FullName,
+            c.Guest.SlotCount, c.Guest.SeatNumber,
+            c.ScannedAt, c.Gate?.GateName
         )).ToList();
         return Result<List<RecentCheckinDto>>.Ok(dtos);
     }
 
     public async Task<Result<CheckinStatsDto>> GetStatsAsync(Guid eventId)
     {
+        if (!await _eventAuth.CanAccessEventAsync(eventId))
+            return Result<CheckinStatsDto>.Fail(NoPermission);
+
+        var cacheKey = $"stats:{eventId}";
+        if (_cache.TryGetValue<CheckinStatsDto>(cacheKey, out var cached) && cached != null)
+            return Result<CheckinStatsDto>.Ok(cached);
+
         var stats = await _uow.Guests.GetCheckinStatsAsync(eventId);
+        var breakdowns = await GetCheckinBreakdowns(eventId);
+        var recent = await GetRecentCheckinDtos(eventId, 50);
+        var timeline = await GetTimeline(eventId);
 
-        // DB-level aggregation instead of loading all guests into memory
-        var guestQuery = _uow.Guests.Query().Where(g => g.EventId == eventId && !g.IsDeleted);
-        var checkedInQuery = guestQuery.Where(g => g.CheckinStatus == CheckinStatus.CheckedIn);
+        var dto = new CheckinStatsDto(
+            stats.Total, stats.TotalSlots,
+            stats.CheckedIn, stats.CheckedInSlots,
+            stats.NotCheckedIn,
+            breakdowns.byGroup, breakdowns.byGate,
+            recent, timeline
+        );
 
-        var byGroup = await checkedInQuery
-            .GroupBy(g => g.GuestGroup ?? "Unknown")
-            .Select(g => new { Key = g.Key, Count = g.Count() })
+        _cache.Set(cacheKey, dto, new MemoryCacheEntryOptions
+        {
+            AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(5)
+        });
+        return Result<CheckinStatsDto>.Ok(dto);
+    }
+
+    private async Task<(Dictionary<string, int> byGroup, Dictionary<string, int> byGate)> GetCheckinBreakdowns(Guid eventId)
+    {
+        var checkedInQuery = _uow.Guests.Query()
+            .Where(g => g.EventId == eventId && !g.IsDeleted && g.CheckinStatus == CheckinStatus.CheckedIn);
+
+        var byGroup = await GroupByField(checkedInQuery, g => g.GuestGroup);
+        var byGate = await GroupByField(checkedInQuery, g => g.CheckinGate);
+
+        return (byGroup, byGate);
+    }
+
+    private static async Task<Dictionary<string, int>> GroupByField(IQueryable<Guest> query, System.Linq.Expressions.Expression<Func<Guest, string?>> fieldSelector)
+    {
+        return await query
+            .GroupBy(fieldSelector)
+            .Select(g => new { Key = g.Key ?? "Chưa phân loại", Count = g.Count() })
             .ToDictionaryAsync(g => g.Key, g => g.Count);
+    }
 
-        var byGate = await checkedInQuery
-            .GroupBy(g => g.CheckinGate ?? "Unknown")
-            .Select(g => new { Key = g.Key, Count = g.Count() })
-            .ToDictionaryAsync(g => g.Key, g => g.Count);
-
-        var byTicket = await checkedInQuery
-            .GroupBy(g => g.TicketType ?? "Unknown")
-            .Select(g => new { Key = g.Key, Count = g.Count() })
-            .ToDictionaryAsync(g => g.Key, g => g.Count);
-
-        var byZone = await checkedInQuery
-            .GroupBy(g => g.Zone ?? "Unknown")
-            .Select(g => new { Key = g.Key, Count = g.Count() })
-            .ToDictionaryAsync(g => g.Key, g => g.Count);
-
-        var checkins = await _uow.Checkins.GetRecentByEventAsync(eventId, 50);
-        var recent = checkins.Where(c => c.Guest != null).Select(c => new RecentCheckinDto(
-            c.GuestId!.Value, c.Guest!.FullName, c.Guest.Company,
-            c.Guest.GuestGroup, c.Guest.TicketType,
-            c.Guest.TableNumber, c.Guest.Zone,
-            c.ScannedAt, c.Gate?.GateName, c.Guest.IsVip
+    private async Task<List<RecentCheckinDto>> GetRecentCheckinDtos(Guid eventId, int count)
+    {
+        var checkins = await _uow.Checkins.GetRecentByEventAsync(eventId, count);
+        return checkins.Where(c => c.Guest != null).Select(c => new RecentCheckinDto(
+            c.GuestId!.Value, c.Guest!.FullName,
+            c.Guest.SlotCount, c.Guest.SeatNumber,
+            c.ScannedAt, c.Gate?.GateName
         )).ToList();
+    }
 
-        // Timeline: DB-level grouping
-        var timelineData = await guestQuery
-            .Where(g => g.CheckinTime.HasValue)
+    private async Task<List<TimelinePoint>> GetTimeline(Guid eventId)
+    {
+        var timelineData = await _uow.Guests.Query()
+            .Where(g => g.EventId == eventId && !g.IsDeleted && g.CheckinTime.HasValue)
             .GroupBy(g => new { g.CheckinTime!.Value.Hour, g.CheckinTime!.Value.Minute })
             .Select(g => new { g.Key.Hour, g.Key.Minute, Count = g.Count() })
             .OrderBy(g => g.Hour).ThenBy(g => g.Minute)
             .ToListAsync();
 
-        var timeline = timelineData.Select(t =>
-            new TimelinePoint(new DateTime(2000, 1, 1, t.Hour, t.Minute, 0, DateTimeKind.Utc), t.Count)
-        ).ToList();
-
-        return Result<CheckinStatsDto>.Ok(new CheckinStatsDto(
-            stats["Total"], stats["TotalSlots"],
-            stats["CheckedIn"], stats["CheckedInSlots"],
-            stats["NotCheckedIn"],
-            byGroup, byGate, byTicket, byZone, recent, timeline
-        ));
+        return timelineData.Select(t =>
+        {
+            var utcTime = new DateTime(2000, 1, 1, t.Hour, t.Minute, 0, DateTimeKind.Utc);
+            return new TimelinePoint(ToVnTime(utcTime), t.Count);
+        }).ToList();
     }
+
+    public async Task<Result<CheckinResponse>> ManualCheckinAsync(Guid eventId, Guid guestId, Guid? gateId = null, string? ipAddress = null)
+    {
+        if (!await _eventAuth.CanAccessEventAsync(eventId))
+            return Fail(NoPermission);
+
+        var ev = await _uow.Events.GetByIdAsync(eventId);
+        if (ev == null) return Fail(EventNotFound);
+        if (!ev.IsCheckinOpen()) return Fail(CheckinNotOpen);
+
+        var guest = await _uow.Guests.GetByIdAsync(guestId);
+        if (guest == null || guest.EventId != eventId) return Fail(GuestNotFound);
+        if (!guest.CanCheckin())
+        {
+            var message = guest.CheckinStatus == CheckinStatus.CheckedIn
+                ? $"Khách đã check-in lúc {ToVnTime(guest.CheckinTime!.Value):HH:mm dd/MM}"
+                : "Khách đã bị hủy!";
+            var response = new CheckinResponse(false, guest.CheckinStatus, MapToCheckinInfo(guest),
+                message, guest.CheckinStatus == CheckinStatus.CheckedIn ? "yellow" : "red");
+            return Result<CheckinResponse>.Fail(response, message);
+        }
+
+        var gate = gateId.HasValue ? await _uow.Gates.GetByIdAsync(gateId.Value) : null;
+        if (gate != null && gate.EventId != eventId) gate = null;
+
+        guest.MarkCheckedIn(gate?.GateName, _currentUser.UserName);
+        await _uow.Guests.UpdateAsync(guest);
+
+        await _uow.AuditLogs.LogAsync(new AuditLog
+        {
+            UserId = _currentUser.UserId,
+            UserName = _currentUser.UserName,
+            Action = "ManualCheckin",
+            EntityType = "Guest",
+            EntityId = guest.Id.ToString(),
+            EventId = ev.Id,
+            EventName = ev.EventName,
+            Detail = $"Check-in thủ công \"{guest.FullName}\" ({guest.SlotCount} vé)",
+            IpAddress = ipAddress
+        });
+
+        await _uow.SaveChangesAsync();
+        _cache.Remove($"stats:{eventId}");
+        _logger.LogInformation("Manual checkin: {GuestName} ({GuestCode})", guest.FullName, guest.GuestCode);
+
+        return Result<CheckinResponse>.Ok(new CheckinResponse(true, CheckinStatus.CheckedIn, MapToCheckinInfo(guest),
+            ManualCheckinSuccess, "green"));
+    }
+
+    public async Task<Result> UndoCheckinAsync(Guid guestId, string? ipAddress = null)
+    {
+        var guest = await _uow.Guests.GetByIdAsync(guestId);
+        if (guest == null) return Result.Fail(GuestNotFound);
+
+        if (!await _eventAuth.CanAccessEventAsync(guest.EventId))
+            return Result.Fail(NoPermission);
+
+        if (guest.CheckinStatus != CheckinStatus.CheckedIn) return Result.Fail(NotCheckedIn);
+
+        if (guest.CheckinTime.HasValue && DateTime.UtcNow - guest.CheckinTime.Value > TimeSpan.FromMinutes(UndoCheckinMinutes))
+            return Result.Fail("Chỉ có thể hoàn tác check-in trong vòng 30 phút.");
+
+        var oldTime = guest.CheckinTime;
+        var oldGate = guest.CheckinGate;
+        guest.CheckinStatus = CheckinStatus.NotCheckedIn;
+        guest.CheckinTime = null;
+        guest.CheckinGate = null;
+        guest.CheckinBy = null;
+        await _uow.Guests.UpdateAsync(guest);
+
+        await _uow.Checkins.AddAsync(new Checkin
+        {
+            EventId = guest.EventId,
+            GuestId = guest.Id,
+            ScannedBy = _currentUser.UserName ?? "System",
+            ScannedAt = DateTime.UtcNow,
+            QrData = guest.QrToken,
+            IsValid = false,
+            FailReason = "Undo checkin",
+            IpAddress = ipAddress,
+            CreatedBy = _currentUser.UserName
+        });
+
+        var ev = await _uow.Events.GetByIdAsync(guest.EventId);
+        await _uow.AuditLogs.LogAsync(new AuditLog
+        {
+            UserId = _currentUser.UserId,
+            UserName = _currentUser.UserName,
+            Action = "UndoCheckin",
+            EntityType = "Guest",
+            EntityId = guest.Id.ToString(),
+            EventId = guest.EventId,
+            EventName = ev?.EventName,
+            Detail = $"Hoàn tác check-in \"{guest.FullName}\" (check-in lúc {(oldTime.HasValue ? ToVnTime(oldTime.Value).ToString("HH:mm") : "?")} tại {oldGate ?? "?"})",
+            IpAddress = ipAddress
+        });
+
+        await _uow.SaveChangesAsync();
+        _cache.Remove($"stats:{guest.EventId}");
+        _logger.LogInformation("Undo checkin: {GuestName} ({GuestCode})", guest.FullName, guest.GuestCode);
+        return Result.Ok("Hoàn tác check-in thành công.");
+    }
+
+    private static Result<CheckinResponse> Fail(string message)
+        => Result<CheckinResponse>.Fail(new CheckinResponse(false, CheckinStatus.NotCheckedIn, null, message, "red"), message);
 
     private async Task LogCheckin(CheckinRequest request, Guest? guest, bool isValid, string? failReason, string? ipAddress)
     {
-        var checkin = new Checkin
+        await _uow.Checkins.AddAsync(new Checkin
         {
             EventId = request.EventId,
             GuestId = guest?.Id,
@@ -224,14 +426,13 @@ public class CheckinService : ICheckinService
             FailReason = failReason,
             IpAddress = ipAddress,
             CreatedBy = _currentUser.UserName
-        };
-        await _uow.Checkins.AddAsync(checkin);
+        });
     }
 
     private static GuestCheckinInfoDto MapToCheckinInfo(Guest g) => new(
-        g.Id, g.FullName, g.DisplayName, g.Company, g.Position,
-        g.GuestCode, g.InvitationCode, g.GuestGroup, g.TicketType,
-        g.SlotCount, g.CompanionCount, g.TableNumber, g.SeatNumber, g.Zone,
-        g.CheckinStatus, g.CheckinTime, g.CheckinGate, g.Notes, g.IsVip
+        g.Id, g.FullName,
+        g.GuestCode, g.InvitationCode, g.GuestGroup,
+        g.SlotCount, g.SeatNumber,
+        g.CheckinStatus, g.CheckinTime, g.CheckinGate, g.Notes
     );
 }

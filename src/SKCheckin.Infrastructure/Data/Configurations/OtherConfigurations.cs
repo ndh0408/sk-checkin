@@ -27,6 +27,8 @@ public class DeviceConfiguration : IEntityTypeConfiguration<Device>
         builder.Property(e => e.UserAgent).HasMaxLength(500);
         builder.Property(e => e.IpAddress).HasMaxLength(50);
         builder.HasIndex(e => e.DeviceCode).IsUnique();
+        builder.HasIndex(e => e.Status);
+        builder.HasOne(e => e.LastUser).WithMany().HasForeignKey(e => e.LastUserId).OnDelete(DeleteBehavior.SetNull);
     }
 }
 
@@ -42,70 +44,40 @@ public class CheckinConfiguration : IEntityTypeConfiguration<Checkin>
         builder.HasIndex(e => e.EventId);
         builder.HasIndex(e => e.GuestId);
         builder.HasIndex(e => e.ScannedAt);
+        builder.HasIndex(e => new { e.EventId, e.ScannedAt });
+        builder.HasIndex(e => e.IsValid);
+        builder.HasIndex(e => new { e.EventId, e.IsValid, e.ScannedAt });
         builder.HasOne(e => e.Event).WithMany(ev => ev.Checkins).HasForeignKey(e => e.EventId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne(e => e.Guest).WithMany(g => g.Checkins).HasForeignKey(e => e.GuestId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne(e => e.Gate).WithMany().HasForeignKey(e => e.GateId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne(e => e.Device).WithMany().HasForeignKey(e => e.DeviceId).OnDelete(DeleteBehavior.SetNull);
     }
 }
 
-public class TemplateConfiguration : IEntityTypeConfiguration<Template>
+public class GuestSeatAssignmentConfiguration : IEntityTypeConfiguration<GuestSeatAssignment>
 {
-    public void Configure(EntityTypeBuilder<Template> builder)
+    public void Configure(EntityTypeBuilder<GuestSeatAssignment> builder)
     {
         builder.HasKey(e => e.Id);
-        builder.Property(e => e.Name).HasMaxLength(200).IsRequired();
-        builder.Property(e => e.Description).HasMaxLength(1000);
-        builder.Property(e => e.FileName).HasMaxLength(200).IsRequired();
-        builder.Property(e => e.OriginalFileName).HasMaxLength(200).IsRequired();
-        builder.Property(e => e.FilePath).HasMaxLength(500).IsRequired();
-        builder.Property(e => e.PreviewImagePath).HasMaxLength(500);
-        builder.HasIndex(e => e.EventId);
-        builder.HasOne(e => e.Event).WithMany().HasForeignKey(e => e.EventId).OnDelete(DeleteBehavior.SetNull);
-    }
-}
+        builder.Property(e => e.SeatLabel).HasMaxLength(50).IsRequired();
+        builder.Property(e => e.SeatOrder).IsRequired();
 
-public class TemplateMappingConfiguration : IEntityTypeConfiguration<TemplateMapping>
-{
-    public void Configure(EntityTypeBuilder<TemplateMapping> builder)
-    {
-        builder.HasKey(e => e.Id);
-        builder.Property(e => e.FieldKey).HasMaxLength(100).IsRequired();
-        builder.Property(e => e.LayerName).HasMaxLength(200);
-        builder.Property(e => e.FontFamily).HasMaxLength(100);
-        builder.Property(e => e.FontColor).HasMaxLength(20);
-        builder.Property(e => e.DefaultValue).HasMaxLength(500);
-        builder.Property(e => e.Notes).HasMaxLength(500);
-        builder.HasIndex(e => new { e.TemplateId, e.FieldKey }).IsUnique();
-        builder.HasOne(e => e.Template).WithMany(t => t.Mappings).HasForeignKey(e => e.TemplateId).OnDelete(DeleteBehavior.Cascade);
-    }
-}
+        builder.HasIndex(e => e.GuestId);
+        builder.HasIndex(e => new { e.GuestId, e.SeatOrder });
+        builder.HasIndex(e => new { e.EventId, e.SeatLabel })
+            .IsUnique()
+            .HasFilter("NOT \"IsDeleted\"")
+            .HasDatabaseName("UX_GuestSeatAssignments_EventId_SeatLabel");
 
-public class ExportJobConfiguration : IEntityTypeConfiguration<ExportJob>
-{
-    public void Configure(EntityTypeBuilder<ExportJob> builder)
-    {
-        builder.HasKey(e => e.Id);
-        builder.Property(e => e.OutputPath).HasMaxLength(500);
-        builder.Property(e => e.ZipFilePath).HasMaxLength(500);
-        builder.Property(e => e.ErrorMessage).HasMaxLength(2000);
-        builder.Property(e => e.FileNamePattern).HasMaxLength(200);
-        builder.HasIndex(e => e.EventId);
-        builder.HasIndex(e => e.Status);
-        builder.HasOne(e => e.Event).WithMany().HasForeignKey(e => e.EventId).OnDelete(DeleteBehavior.Cascade);
-        builder.HasOne(e => e.Template).WithMany().HasForeignKey(e => e.TemplateId).OnDelete(DeleteBehavior.Cascade);
-    }
-}
+        builder.HasOne(e => e.Event)
+            .WithMany()
+            .HasForeignKey(e => e.EventId)
+            .OnDelete(DeleteBehavior.Cascade);
 
-public class ExportJobItemConfiguration : IEntityTypeConfiguration<ExportJobItem>
-{
-    public void Configure(EntityTypeBuilder<ExportJobItem> builder)
-    {
-        builder.HasKey(e => e.Id);
-        builder.Property(e => e.OutputFileName).HasMaxLength(300);
-        builder.Property(e => e.OutputFilePath).HasMaxLength(500);
-        builder.Property(e => e.ErrorMessage).HasMaxLength(2000);
-        builder.HasOne(e => e.ExportJob).WithMany(j => j.Items).HasForeignKey(e => e.ExportJobId).OnDelete(DeleteBehavior.Cascade);
-        builder.HasOne(e => e.Guest).WithMany().HasForeignKey(e => e.GuestId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(e => e.Guest)
+            .WithMany(g => g.SeatAssignments)
+            .HasForeignKey(e => e.GuestId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }
 
@@ -129,10 +101,16 @@ public class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
         builder.Property(e => e.Action).HasMaxLength(200).IsRequired();
         builder.Property(e => e.EntityType).HasMaxLength(100);
         builder.Property(e => e.EntityId).HasMaxLength(100);
+        builder.Property(e => e.EventName).HasMaxLength(200);
+        builder.Property(e => e.Detail).HasMaxLength(2000);
+        builder.Property(e => e.OldValues).HasMaxLength(4000);
+        builder.Property(e => e.NewValues).HasMaxLength(4000);
         builder.Property(e => e.IpAddress).HasMaxLength(50);
         builder.Property(e => e.UserAgent).HasMaxLength(500);
         builder.HasIndex(e => new { e.EntityType, e.EntityId });
         builder.HasIndex(e => e.UserId);
         builder.HasIndex(e => e.Timestamp);
+        builder.HasIndex(e => e.EventId);
+        builder.HasIndex(e => e.Action);
     }
 }

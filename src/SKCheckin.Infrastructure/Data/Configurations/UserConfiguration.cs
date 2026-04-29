@@ -15,10 +15,10 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(e => e.FullName).HasMaxLength(200).IsRequired();
         builder.Property(e => e.LastLoginIp).HasMaxLength(50);
         builder.Property(e => e.RefreshToken).HasMaxLength(500);
+        builder.Property(e => e.InvitationToken).HasMaxLength(200);
 
         builder.HasIndex(e => e.Username).IsUnique();
         builder.HasIndex(e => e.Email).IsUnique();
-
-        // Default admin should be created via CLI or provisioning tool, not seeded in code.
+        builder.HasIndex(e => e.IsActive);
     }
 }

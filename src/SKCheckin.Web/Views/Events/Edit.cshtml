@@ -1,77 +1,87 @@
 @model SKCheckin.Application.Features.Events.DTOs.EventDto
 @{
-    ViewData["Title"] = "Edit Event";
+    ViewData["Title"] = "Sửa sự kiện";
+    // Convert UTC → Vietnam time for display
+    var vnTz = TimeZoneInfo.FindSystemTimeZoneById("SE Asia Standard Time");
+    // Format ISO for Flatpickr dateFormat, altInput shows dd/MM/yyyy HH:mm
+    string ToVnLocal(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), vnTz).ToString("yyyy-MM-dd HH:mm");
+    string? ToVnLocalNullable(DateTime? utc) => utc.HasValue ? ToVnLocal(utc.Value) : null;
 }
 
 <div class="max-w-2xl mx-auto">
     <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-        <h2 class="text-xl font-bold text-slate-800 mb-6">Edit Event</h2>
+        <h2 class="text-xl font-bold text-slate-800 mb-6">Sửa sự kiện</h2>
 
         <div asp-validation-summary="ModelOnly" class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm"></div>
 
-        <form method="post" asp-action="Edit" asp-route-id="@Model.Id">
+        <form method="post" asp-action="Edit" asp-route-id="@Model.Id" enctype="multipart/form-data" data-submit-guard data-dirty-guard>
             @Html.AntiForgeryToken()
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div class="sm:col-span-2">
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Event Code</label>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Mã sự kiện</label>
                     <input value="@Model.EventCode" disabled class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-slate-50 text-slate-500" />
                 </div>
                 <div class="sm:col-span-2">
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Event Name *</label>
-                    <input name="EventName" value="@Model.EventName" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Tên sự kiện *</label>
+                    <input name="EventName" value="@Model.EventName" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-[#bea680] focus:border-[#bea680] outline-none" />
                 </div>
                 <div class="sm:col-span-2">
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Description</label>
-                    <textarea name="Description" rows="3" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none">@Model.Description</textarea>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Mô tả</label>
+                    <textarea name="Description" rows="3" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-[#bea680] focus:border-[#bea680] outline-none">@Model.Description</textarea>
                 </div>
                 <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Event Date *</label>
-                    <input name="EventDate" type="datetime-local" value="@Model.EventDate.ToString("yyyy-MM-ddTHH:mm")" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Bắt đầu sự kiện *</label>
+                    <input name="EventDate" type="text" data-picker="datetime" value="@ToVnLocal(Model.EventDate)" placeholder="dd/mm/yyyy hh:mm" readonly class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-[#bea680] focus:border-[#bea680] outline-none cursor-pointer bg-white" />
+                    <p class="text-xs text-slate-400 mt-1">Check-in sẽ mở trước 2 giờ</p>
                 </div>
                 <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">End Date</label>
-                    <input name="EventEndDate" type="datetime-local" value="@(Model.EventEndDate?.ToString("yyyy-MM-ddTHH:mm"))" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Kết thúc sự kiện</label>
+                    <input name="EventEndDate" type="text" data-picker="datetime" value="@ToVnLocalNullable(Model.EventEndDate)" placeholder="dd/mm/yyyy hh:mm" readonly class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-[#bea680] focus:border-[#bea680] outline-none cursor-pointer bg-white" />
                 </div>
                 <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Venue</label>
-                    <input name="Venue" value="@Model.Venue" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Địa điểm</label>
+                    <input name="Venue" value="@Model.Venue" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-[#bea680] focus:border-[#bea680] outline-none" />
                 </div>
                 <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Venue Address</label>
-                    <input name="VenueAddress" value="@Model.VenueAddress" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Status</label>
-                    <select name="Status" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Trạng thái</label>
+                    <select name="Status" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-[#bea680] outline-none">
                         @foreach (EventStatus s in Enum.GetValues<EventStatus>())
                         {
                             <option value="@s" selected="@(Model.Status == s)">@s</option>
                         }
                     </select>
                 </div>
-                <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Max Check-in Per Guest</label>
-                    <input name="MaxCheckinPerGuest" type="number" min="1" value="@Model.MaxCheckinPerGuest" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Check-in Start</label>
-                    <input name="CheckinStartTime" type="datetime-local" value="@(Model.CheckinStartTime?.ToString("yyyy-MM-ddTHH:mm"))" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Check-in End</label>
-                    <input name="CheckinEndTime" type="datetime-local" value="@(Model.CheckinEndTime?.ToString("yyyy-MM-ddTHH:mm"))" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
-                </div>
-                <div class="flex items-center pt-6">
-                    <label class="flex items-center gap-2 cursor-pointer">
-                        <input name="AllowMultipleCheckin" type="checkbox" value="true" @(Model.AllowMultipleCheckin ? "checked" : "") class="w-4 h-4 text-indigo-600 border-slate-300 rounded focus:ring-indigo-500" />
-                        <span class="text-sm text-slate-700">Allow Multiple Check-in</span>
-                    </label>
-                </div>
+                <!-- CheckinStartTime/CheckinEndTime tự tính từ EventDate/EventEndDate -->
+            </div>
+            <div class="sm:col-span-2">
+                <label class="block text-sm font-medium text-slate-700 mb-1">Hình nền sự kiện</label>
+                @if (!string.IsNullOrEmpty(Model.BackgroundImageUrl))
+                {
+                    <div class="mb-2">
+                        <img src="/@Model.BackgroundImageUrl" alt="Background" class="w-full max-h-40 object-cover rounded-lg" />
+                    </div>
+                }
+                <input type="file" name="backgroundImage" accept="image/*"
+                       class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-[#bea680] focus:border-[#bea680] outline-none file:mr-4 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-sm file:bg-[#bea680] file:text-white hover:file:bg-[#a89470]" />
+                <p class="text-xs text-slate-400 mt-1">JPG, PNG, WebP. Để trống nếu không thay đổi.</p>
             </div>
             <div class="flex gap-3 mt-6 pt-6 border-t border-slate-100">
-                <button type="submit" class="px-5 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition text-sm font-medium">Save Changes</button>
-                <a asp-action="Index" class="px-5 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition text-sm font-medium">Cancel</a>
+                <button type="submit" class="px-5 py-2 bg-[#bea680] text-white rounded-lg hover:bg-[#a89470] transition text-sm font-medium">Lưu thay đổi</button>
+                <a asp-action="Index" class="px-5 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition text-sm font-medium">Hủy</a>
             </div>
         </form>
     </div>
 </div>
+
+@section Scripts {
+<script csp-nonce>
+    flatpickr('[data-picker="datetime"]', {
+        enableTime: true,
+        time_24hr: true,
+        dateFormat: "Y-m-d H:i",
+        altInput: true,
+        altFormat: "d/m/Y H:i",
+        allowInput: true
+    });
+</script>
+}

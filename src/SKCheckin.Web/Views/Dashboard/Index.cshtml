@@ -1,22 +1,36 @@
 @model SKCheckin.Application.Features.Dashboard.DTOs.DashboardDto?
 @{
-    ViewData["Title"] = "Dashboard";
+    ViewData["Title"] = "Tổng quan";
     var events = ViewBag.Events as IEnumerable<SKCheckin.Application.Features.Events.DTOs.EventSummaryDto>;
 }
 
 <div class="space-y-6">
+    @if (Model != null)
+    {
+        <a asp-controller="Events" asp-action="Details" asp-route-id="@Model.EventSummary.Id" class="inline-flex items-center gap-1 text-sm text-[#bea680] hover:text-[#a89470]">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
+            Quay lại sự kiện
+        </a>
+    }
     <!-- Event Selector -->
     <div class="flex flex-col sm:flex-row sm:items-center gap-4">
         <div class="flex-1">
-            <label class="block text-sm font-medium text-slate-700 mb-1">Select Event</label>
-            <select id="eventSelector" onchange="if(this.value) window.location.href='/Dashboard?eventId='+this.value"
-                    class="w-full sm:w-80 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none bg-white">
-                <option value="">-- Select an event --</option>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Chọn sự kiện</label>
+            <select id="eventSelector"
+                    class="w-full sm:w-80 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-[#bea680] focus:border-[#bea680] outline-none bg-white">
+                <option value="">-- Chọn sự kiện --</option>
                 @if (events != null)
                 {
                     @foreach (var ev in events)
                     {
-                        <option value="@ev.Id" selected="@(Model?.EventSummary?.Id == ev.Id)">@ev.EventName (@ev.EventDate.ToString("MMM dd, yyyy"))</option>
+                        if (Model?.EventSummary?.Id == ev.Id)
+                        {
+                            <option value="@ev.Id" selected>@ev.EventName (@ev.EventDate.ToString("MMM dd, yyyy"))</option>
+                        }
+                        else
+                        {
+                            <option value="@ev.Id">@ev.EventName (@ev.EventDate.ToString("MMM dd, yyyy"))</option>
+                        }
                     }
                 }
             </select>
@@ -28,141 +42,167 @@
         <div class="flex items-center justify-center min-h-[40vh]">
             <div class="text-center">
                 <svg class="w-16 h-16 text-slate-300 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
-                <p class="text-slate-500 text-lg">Select an event to view dashboard</p>
+                <p class="text-slate-500 text-lg">Chọn sự kiện để xem tổng quan</p>
             </div>
         </div>
     }
     else
     {
+        var bgUrl = ViewBag.BackgroundImageUrl as string;
         var stats = Model.Stats;
         var pct = stats.TotalGuests > 0 ? (int)Math.Round((double)stats.CheckedInGuests / stats.TotalGuests * 100) : 0;
+
+        <!-- Full-page background -->
+        @if (!string.IsNullOrEmpty(bgUrl))
+        {
+            <style>
+                main {
+                    background: url('/@bgUrl') center/cover fixed no-repeat;
+                    position: relative;
+                }
+                main::before {
+                    content: '';
+                    position: fixed;
+                    inset: 0;
+                    background: rgba(15,23,42,0.7);
+                    z-index: 0;
+                    pointer-events: none;
+                }
+                main .space-y-6 { position: relative; z-index: 1; }
+            </style>
+
+            <!-- Hero Banner -->
+            <div class="relative rounded-2xl overflow-hidden mb-6 shadow-2xl" style="height: 280px;">
+                <img src="/@bgUrl" alt="Event Background" class="w-full h-full object-cover" />
+                <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-black/10"></div>
+                <div class="absolute bottom-0 left-0 right-0 p-6 sm:p-8">
+                    <h2 class="text-3xl sm:text-4xl font-bold text-white drop-shadow-lg" style="font-family: 'Playfair Display', serif;">@Model.EventSummary.EventName</h2>
+                    <p class="text-white/70 mt-2 text-sm">@Model.EventSummary.Venue &middot; @Model.EventSummary.EventDate.AddHours(7).ToString("dd/MM/yyyy HH:mm")</p>
+                    <div class="flex items-center gap-4 mt-4">
+                        <div class="bg-white/20 backdrop-blur-md rounded-xl px-4 py-2 text-white text-center">
+                            <p id="heroTotal" class="text-2xl font-bold">@stats.TotalGuests</p>
+                            <p class="text-xs text-white/70">Khách mời</p>
+                        </div>
+                        <div class="bg-white/20 backdrop-blur-md rounded-xl px-4 py-2 text-white text-center">
+                            <p id="heroCheckedIn" class="text-2xl font-bold text-green-300">@stats.CheckedInGuests</p>
+                            <p class="text-xs text-white/70">Đã đến</p>
+                        </div>
+                        <div class="bg-white/20 backdrop-blur-md rounded-xl px-4 py-2 text-white text-center">
+                            <p id="heroNotCheckedIn" class="text-2xl font-bold text-amber-300">@stats.NotCheckedIn</p>
+                            <p class="text-xs text-white/70">Chưa đến</p>
+                        </div>
+                        <div class="bg-[#bea680]/90 backdrop-blur-md rounded-xl px-5 py-2 text-white text-center">
+                            <p id="heroPct" class="text-2xl font-bold">@pct%</p>
+                            <p class="text-xs text-white/80">Hoàn thành</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
 
         <!-- Stats Cards -->
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
                 <div class="flex items-center justify-between">
                     <div>
-                        <p class="text-sm text-slate-500">Total Guests</p>
-                        <p class="text-3xl font-bold text-blue-600 mt-1">@stats.TotalGuests</p>
+                        <p class="text-sm text-slate-500">Tổng khách mời</p>
+                        <p id="statTotal" class="text-3xl font-bold text-blue-600 mt-1">@stats.TotalGuests</p>
                     </div>
                     <div class="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
                         <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
                     </div>
                 </div>
-                <p class="text-xs text-slate-400 mt-2">@stats.TotalSlots total slots</p>
+                <p class="text-xs text-slate-400 mt-2">@stats.TotalSlots tổng vé</p>
             </div>
             <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
                 <div class="flex items-center justify-between">
                     <div>
-                        <p class="text-sm text-slate-500">Checked In</p>
-                        <p class="text-3xl font-bold text-green-600 mt-1">@stats.CheckedInGuests</p>
+                        <p class="text-sm text-slate-500">Đã check-in</p>
+                        <p id="statCheckedIn" class="text-3xl font-bold text-green-600 mt-1">@stats.CheckedInGuests</p>
                     </div>
                     <div class="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
                         <svg class="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                     </div>
                 </div>
-                <p class="text-xs text-slate-400 mt-2">@stats.CheckedInSlots slots checked in</p>
+                <p class="text-xs text-slate-400 mt-2">@stats.CheckedInSlots vé đã check-in</p>
             </div>
             <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
                 <div class="flex items-center justify-between">
                     <div>
-                        <p class="text-sm text-slate-500">Not Checked In</p>
-                        <p class="text-3xl font-bold text-amber-600 mt-1">@stats.NotCheckedIn</p>
+                        <p class="text-sm text-slate-500">Chưa check-in</p>
+                        <p id="statNotCheckedIn" class="text-3xl font-bold text-amber-600 mt-1">@stats.NotCheckedIn</p>
                     </div>
                     <div class="w-12 h-12 bg-amber-100 rounded-lg flex items-center justify-center">
                         <svg class="w-6 h-6 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                     </div>
                 </div>
-                <p class="text-xs text-slate-400 mt-2">Awaiting arrival</p>
+                <p class="text-xs text-slate-400 mt-2">Chờ đến</p>
             </div>
             <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
                 <div class="flex items-center justify-between">
                     <div>
-                        <p class="text-sm text-slate-500">Completion</p>
-                        <p class="text-3xl font-bold text-purple-600 mt-1">@pct%</p>
+                        <p class="text-sm text-slate-500">Hoàn thành</p>
+                        <p id="statPct" class="text-3xl font-bold text-purple-600 mt-1">@pct%</p>
                     </div>
                     <div class="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
                         <svg class="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z"/></svg>
                     </div>
                 </div>
                 <div class="mt-2 w-full bg-slate-100 rounded-full h-1.5">
-                    <div class="bg-purple-600 h-1.5 rounded-full" style="width: @(pct)%"></div>
+                    <div id="statPctBar" class="bg-purple-600 h-1.5 rounded-full transition-all" style="width: @(pct)%"></div>
                 </div>
             </div>
         </div>
 
-        <!-- Charts -->
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
-                <h3 class="text-sm font-semibold text-slate-700 mb-4">Check-ins Over Time</h3>
-                <canvas id="timelineChart" height="200"></canvas>
+        <!-- Charts Row -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+            <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
+                <h3 class="text-sm font-semibold text-slate-700">Check-in theo thời gian</h3>
+                <div class="inline-flex rounded-lg border border-slate-200 overflow-hidden text-xs" role="tablist" aria-label="Bộ lọc khoảng thời gian">
+                    <button type="button" data-range="15" class="range-btn px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-600 border-r border-slate-200">15 phút</button>
+                    <button type="button" data-range="60" class="range-btn px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-600 border-r border-slate-200">1 giờ</button>
+                    <button type="button" data-range="240" class="range-btn px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-600 border-r border-slate-200">4 giờ</button>
+                    <button type="button" data-range="all" class="range-btn px-3 py-1.5 bg-[#bea680] text-white">Toàn sự kiện</button>
+                </div>
             </div>
-            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
-                <h3 class="text-sm font-semibold text-slate-700 mb-4">Check-ins by Gate</h3>
-                <canvas id="gateChart" height="200"></canvas>
-            </div>
+            <canvas id="timelineChart" height="100"></canvas>
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
-                <h3 class="text-sm font-semibold text-slate-700 mb-4">By Guest Group</h3>
-                <canvas id="groupChart" height="200"></canvas>
-            </div>
-
-            <!-- VIP Arrivals -->
-            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 lg:col-span-2">
-                <h3 class="text-sm font-semibold text-slate-700 mb-4">VIP Arrivals</h3>
-                @if (Model.VipCheckins.Any())
-                {
-                    <div class="space-y-2 max-h-64 overflow-y-auto">
-                        @foreach (var v in Model.VipCheckins)
-                        {
-                            <div class="flex items-center gap-3 p-2 rounded-lg bg-amber-50 border border-amber-100">
-                                <div class="w-8 h-8 rounded-full bg-amber-200 text-amber-700 flex items-center justify-center text-xs font-bold">VIP</div>
-                                <div class="flex-1 min-w-0">
-                                    <p class="text-sm font-medium text-slate-800 truncate">@v.FullName</p>
-                                    <p class="text-xs text-slate-500">@v.Company &middot; @v.GuestGroup</p>
-                                </div>
-                                <span class="text-xs text-slate-400">@v.CheckinTime.ToString("HH:mm")</span>
-                            </div>
-                        }
-                    </div>
-                }
-                else
-                {
-                    <p class="text-sm text-slate-400">No VIP check-ins yet.</p>
-                }
-            </div>
-        </div>
-
-        <!-- Recent Check-ins -->
+        <!-- Recent Check-ins (Live) -->
         <div class="bg-white rounded-xl shadow-sm border border-slate-200">
-            <div class="px-5 py-4 border-b border-slate-100">
-                <h3 class="text-sm font-semibold text-slate-700">Recent Check-ins</h3>
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <h3 class="text-sm font-semibold text-slate-700">Check-in gần đây</h3>
+                    <span class="relative flex h-2.5 w-2.5">
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-green-500"></span>
+                    </span>
+                    <span class="text-xs text-green-600 font-medium">LIVE</span>
+                </div>
+                <span class="text-xs text-slate-400">Cập nhật realtime</span>
             </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-sm">
                     <thead class="bg-slate-50 text-slate-500 text-xs uppercase">
                         <tr>
-                            <th class="px-4 py-3 text-left font-medium">Guest</th>
-                            <th class="px-4 py-3 text-left font-medium">Company</th>
-                            <th class="px-4 py-3 text-left font-medium">Group</th>
-                            <th class="px-4 py-3 text-left font-medium">Gate</th>
-                            <th class="px-4 py-3 text-left font-medium">Time</th>
+                            <th class="px-4 py-3 text-left font-medium">Khách</th>
+                            <th class="px-4 py-3 text-center font-medium">Số vé</th>
+                            <th class="px-4 py-3 text-left font-medium">Thời gian</th>
+                            <th class="px-4 py-3 text-left font-medium">Số ghế</th>
+                            <th class="px-4 py-3 text-center font-medium"></th>
                         </tr>
                     </thead>
                     <tbody id="recentCheckinsBody" class="divide-y divide-slate-100">
                         @foreach (var c in Model.RecentCheckins)
                         {
-                            <tr class="hover:bg-slate-50">
-                                <td class="px-4 py-3 font-medium text-slate-800">
-                                    @c.FullName
-                                    @if (c.IsVip) { <span class="ml-1 px-1.5 py-0.5 text-[10px] font-semibold bg-amber-100 text-amber-700 rounded">VIP</span> }
+                            <tr id="dash-row-@c.GuestId" class="hover:bg-slate-50">
+                                <td class="px-4 py-3 font-medium text-slate-800">@c.FullName</td>
+                                <td class="px-4 py-3 text-center text-slate-600">@c.SlotCount</td>
+                                <td class="px-4 py-3 text-slate-500">@c.CheckinTime.AddHours(7).ToString("HH:mm:ss")</td>
+                                <td class="px-4 py-3 text-slate-600 seat-cell">@c.SeatNumber</td>
+                                <td class="px-4 py-3 text-center">
+                                    <button onclick="undoCheckin('@c.GuestId', this)" class="text-xs text-red-500 hover:text-red-700 hover:underline">Hoàn tác</button>
                                 </td>
-                                <td class="px-4 py-3 text-slate-600">@c.Company</td>
-                                <td class="px-4 py-3 text-slate-600">@c.GuestGroup</td>
-                                <td class="px-4 py-3 text-slate-600">@c.Gate</td>
-                                <td class="px-4 py-3 text-slate-500">@c.CheckinTime.ToString("HH:mm:ss")</td>
                             </tr>
                         }
                     </tbody>
@@ -172,62 +212,71 @@
     }
 </div>
 
+@section Scripts {
+    <script csp-nonce>
+        document.getElementById('eventSelector')?.addEventListener('change', function() {
+            if (this.value) window.location.href = '/Dashboard?eventId=' + this.value;
+        });
+    </script>
 @if (Model != null)
 {
-    @section Scripts {
-        <script>
-            // Timeline Chart
-            const timelineData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Stats.CheckinsByMinute));
-            new Chart(document.getElementById('timelineChart'), {
+        <script id="timeline-data" type="application/json">@System.Text.Json.JsonSerializer.Serialize(Model.Stats.CheckinsByMinute, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase })</script>
+        <script csp-nonce>
+            // Timeline Chart — safely embedded JSON (Razor auto-escapes script type="application/json")
+            const timelineData = JSON.parse(document.getElementById('timeline-data').textContent);
+
+            // Slice helper: returns only points within the last N minutes from "now".
+            // Range "all" returns the full dataset unchanged.
+            function sliceByRange(range) {
+                if (range === 'all' || !range) return timelineData;
+                const mins = parseInt(range, 10);
+                const cutoff = Date.now() - mins * 60 * 1000;
+                return timelineData.filter(p => {
+                    const t = new Date(p.time);
+                    return !isNaN(t) && t.getTime() >= cutoff;
+                });
+            }
+
+            function formatLabel(p) {
+                try { const d = new Date(p.time); return isNaN(d) ? p.time : d.toLocaleTimeString('vi-VN', {hour:'2-digit',minute:'2-digit'}); }
+                catch(e) { return p.time; }
+            }
+
+            const chart = new Chart(document.getElementById('timelineChart'), {
                 type: 'line',
                 data: {
-                    labels: timelineData.map(p => new Date(p.time).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})),
+                    labels: timelineData.map(formatLabel),
                     datasets: [{
-                        label: 'Check-ins',
+                        label: 'Check-in',
                         data: timelineData.map(p => p.count),
-                        borderColor: '#4f46e5',
-                        backgroundColor: 'rgba(79,70,229,0.1)',
+                        borderColor: '#bea680',
+                        backgroundColor: 'rgba(190,166,128,0.15)',
                         fill: true,
                         tension: 0.3,
                         pointRadius: 2
                     }]
                 },
-                options: { responsive: true, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+                options: { responsive: true, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1, precision: 0 } } } }
             });
 
-            // Gate Chart
-            const gateData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Stats.ByGate));
-            const gateLabels = Object.keys(gateData);
-            const gateValues = Object.values(gateData);
-            new Chart(document.getElementById('gateChart'), {
-                type: 'bar',
-                data: {
-                    labels: gateLabels.length ? gateLabels : ['No data'],
-                    datasets: [{
-                        label: 'Check-ins',
-                        data: gateValues.length ? gateValues : [0],
-                        backgroundColor: ['#6366f1','#8b5cf6','#a78bfa','#c4b5fd','#ddd6fe']
-                    }]
-                },
-                options: { responsive: true, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+            // Time-range filter buttons. Default is "all".
+            document.querySelectorAll('.range-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.range-btn').forEach(b => {
+                        b.classList.remove('bg-[#bea680]', 'text-white');
+                        b.classList.add('bg-white', 'text-slate-600');
+                    });
+                    btn.classList.remove('bg-white', 'text-slate-600');
+                    btn.classList.add('bg-[#bea680]', 'text-white');
+
+                    const sliced = sliceByRange(btn.dataset.range);
+                    chart.data.labels = sliced.map(formatLabel);
+                    chart.data.datasets[0].data = sliced.map(p => p.count);
+                    chart.update();
+                });
             });
 
             // Group Doughnut
-            const groupData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Stats.ByGroup));
-            const groupLabels = Object.keys(groupData);
-            const groupValues = Object.values(groupData);
-            new Chart(document.getElementById('groupChart'), {
-                type: 'doughnut',
-                data: {
-                    labels: groupLabels.length ? groupLabels : ['No data'],
-                    datasets: [{
-                        data: groupValues.length ? groupValues : [1],
-                        backgroundColor: ['#6366f1','#10b981','#f59e0b','#ef4444','#8b5cf6','#06b6d4','#f97316','#ec4899']
-                    }]
-                },
-                options: { responsive: true, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, padding: 8, font: { size: 11 } } } } }
-            });
-
             // SignalR for live updates
             const eventId = '@Model.EventSummary.Id';
             const connection = new signalR.HubConnectionBuilder()
@@ -238,20 +287,79 @@
             connection.on('CheckinUpdate', (checkin) => {
                 const tbody = document.getElementById('recentCheckinsBody');
                 const esc = (s) => { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; };
-                const vipBadge = checkin.isVip ? '<span class="ml-1 px-1.5 py-0.5 text-[10px] font-semibold bg-amber-100 text-amber-700 rounded">VIP</span>' : '';
-                const row = `<tr class="hover:bg-slate-50 bg-green-50 transition-colors">
-                    <td class="px-4 py-3 font-medium text-slate-800">${esc(checkin.fullName || '')}${vipBadge}</td>
-                    <td class="px-4 py-3 text-slate-600">${esc(checkin.company || '')}</td>
-                    <td class="px-4 py-3 text-slate-600">${esc(checkin.guestGroup || '')}</td>
-                    <td class="px-4 py-3 text-slate-600">${esc(checkin.gate || '')}</td>
-                    <td class="px-4 py-3 text-slate-500">${new Date(checkin.checkinTime).toLocaleTimeString()}</td>
+                const g = checkin.guest || checkin;
+                const guestId = g.guestId || '';
+                const row = `<tr id="dash-row-${guestId}" class="hover:bg-slate-50 bg-green-50 transition-colors">
+                    <td class="px-4 py-3 font-medium text-slate-800">${esc(g.fullName || checkin.fullName || '')}</td>
+                    <td class="px-4 py-3 text-center text-slate-600">${g.slotCount || 1}</td>
+                    <td class="px-4 py-3 text-slate-500">${new Date(g.checkinTime || checkin.checkinTime).toLocaleTimeString('vi-VN')}</td>
+                    <td class="px-4 py-3 text-slate-600 seat-cell"></td>
+                    <td class="px-4 py-3 text-center"><button onclick="undoCheckin('${guestId}', this)" class="text-xs text-red-500 hover:text-red-700 hover:underline">Hoàn tác</button></td>
                 </tr>`;
                 tbody.insertAdjacentHTML('afterbegin', row);
                 if (tbody.children.length > 20) tbody.lastElementChild.remove();
                 setTimeout(() => tbody.firstElementChild?.classList.remove('bg-green-50'), 2000);
             });
 
+            connection.on('SeatUpdate', (data) => {
+                const row = document.getElementById('dash-row-' + data.guestId);
+                if (row) {
+                    const cell = row.querySelector('.seat-cell');
+                    if (cell) {
+                        const d = document.createElement('div');
+                        d.textContent = data.seatNumber || '';
+                        cell.innerHTML = d.innerHTML;
+                        row.classList.add('bg-blue-50');
+                        setTimeout(() => row.classList.remove('bg-blue-50'), 1500);
+                    }
+                }
+            });
+
+            connection.on('StatsUpdate', (s) => {
+                // Update stat cards
+                const el = (id, val) => { const e = document.getElementById(id); if (e) e.textContent = val; };
+                const pct = s.totalGuests > 0 ? Math.round(s.checkedInGuests / s.totalGuests * 100) : 0;
+                el('statTotal', s.totalGuests);
+                el('statCheckedIn', s.checkedInGuests);
+                el('statNotCheckedIn', s.notCheckedIn);
+                el('statPct', pct + '%');
+                const bar = document.getElementById('statPctBar');
+                if (bar) bar.style.width = pct + '%';
+                // Update hero banner
+                el('heroTotal', s.totalGuests);
+                el('heroCheckedIn', s.checkedInGuests);
+                el('heroNotCheckedIn', s.notCheckedIn);
+                el('heroPct', pct + '%');
+            });
+
             connection.start().then(() => connection.invoke('JoinDashboard', eventId)).catch(console.error);
+
+            async function undoCheckin(guestId, btn) {
+                const guestName = btn.closest('tr')?.querySelector('[data-guest-name]')?.textContent?.trim() || 'khách mời này';
+                const ok = await showConfirm({
+                    title: 'Hoàn tác check-in',
+                    message: `Check-in của "${guestName}" sẽ bị gỡ. Khách có thể check-in lại sau đó.`,
+                    type: 'warning',
+                    confirmText: 'Hoàn tác'
+                });
+                if (!ok) return;
+                const csrfToken = document.querySelector('input[name="__RequestVerificationToken"]')?.value;
+                try {
+                    const res = await fetch('/api/checkin/undo', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', ...(csrfToken ? { 'RequestVerificationToken': csrfToken } : {}) },
+                        body: JSON.stringify({ guestId })
+                    });
+                    const json = await res.json();
+                    if (json.success) {
+                        const row = btn.closest('tr');
+                        if (row) { row.classList.add('bg-red-50'); setTimeout(() => row.remove(), 500); }
+                        showToast('Đã hoàn tác check-in', 'success');
+                    } else {
+                        showToast(json.message || 'Không thể hoàn tác', 'error');
+                    }
+                } catch(e) { alert('Lỗi kết nối'); }
+            }
         </script>
-    }
+}
 }

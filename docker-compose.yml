@@ -1,0 +1,50 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sk_checkin
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      ConnectionStrings__DefaultConnection: "Host=db;Port=5432;Database=sk_checkin;Username=postgres;Password=${DB_PASSWORD};Maximum Pool Size=100;Minimum Pool Size=5"
+      JwtSettings__Secret: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      JwtSettings__Issuer: SKCheckin
+      JwtSettings__Audience: SKCheckin
+      AllowedOrigins__0: ${ALLOWED_ORIGIN:-https://checkin.gianguyen.cloud}
+    volumes:
+      - uploads:/app/wwwroot/uploads
+      - logs:/app/logs
+      - dpkeys:/app/data-protection-keys
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+
+volumes:
+  pgdata:
+  uploads:
+  logs:
+  dpkeys:
