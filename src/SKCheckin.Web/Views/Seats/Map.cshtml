@@ -218,7 +218,7 @@
 
         async function updateSeat(guestId, seatNumber, successMsg) {
             try {
-                const res = await apiJson('/api/guests/update-seat', 'POST', { guestId, seatNumber });
+                const res = await apiJson('/api/guests/update-seat', 'POST', { eventId, guestId, seatNumber });
                 const json = await res.json();
                 if (json.success) {
                     showToast(successMsg, 'success');

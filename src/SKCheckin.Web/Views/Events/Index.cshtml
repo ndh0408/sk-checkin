@@ -264,13 +264,27 @@
     function renderChips() {
         const c = document.getElementById('savedFilterChips');
         const s = loadSaved();
-        c.innerHTML = s.length === 0
-            ? '<span class="text-xs text-slate-300">(chưa có)</span>'
-            : s.map((f, i) => `
-                <span class="inline-flex items-center gap-1 px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded text-xs cursor-pointer" data-saved-idx="${i}">
-                    <span>${f.name}</span>
-                    <button class="text-slate-400 hover:text-red-600" data-saved-del="${i}">×</button>
-                </span>`).join('');
+        c.replaceChildren();
+        if (s.length === 0) {
+            const empty = document.createElement('span');
+            empty.className = 'text-xs text-slate-300';
+            empty.textContent = '(chưa có)';
+            c.appendChild(empty);
+            return;
+        }
+        s.forEach((f, i) => {
+            const chip = document.createElement('span');
+            chip.className = 'inline-flex items-center gap-1 px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded text-xs cursor-pointer';
+            chip.dataset.savedIdx = String(i);
+            const name = document.createElement('span');
+            name.textContent = f.name ?? '';
+            const del = document.createElement('button');
+            del.className = 'text-slate-400 hover:text-red-600';
+            del.dataset.savedDel = String(i);
+            del.textContent = '×';
+            chip.append(name, del);
+            c.appendChild(chip);
+        });
     }
     document.getElementById('saveCurrentFilter').addEventListener('click', () => {
         const state = getFilterState();

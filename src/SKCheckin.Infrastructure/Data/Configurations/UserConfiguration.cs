@@ -16,6 +16,8 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(e => e.LastLoginIp).HasMaxLength(50);
         builder.Property(e => e.RefreshToken).HasMaxLength(500);
         builder.Property(e => e.InvitationToken).HasMaxLength(200);
+        builder.Property(e => e.SecurityStamp).HasMaxLength(64).IsRequired();
+        builder.Property(e => e.ResetPasswordToken).HasMaxLength(200);
 
         builder.HasIndex(e => e.Username).IsUnique();
         builder.HasIndex(e => e.Email).IsUnique();

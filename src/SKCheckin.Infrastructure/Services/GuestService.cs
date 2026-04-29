@@ -105,8 +105,12 @@ public class GuestService : IGuestService
         if (ev.Status is EventStatus.Completed or EventStatus.Cancelled)
             return Result<GuestDto>.Fail(EventClosedForGuests);
 
+        // GuestCode is shown to staff (printed badges, scanner UI) and only needs to
+        // be unique-per-event, so the short prefix is fine. InvitationCode is the
+        // unforgeable secret seed for the QR HMAC and MUST be 128-bit cryptographically
+        // random — see QrCodeService.NewInvitationCode.
         var guestCode = $"G-{Guid.NewGuid().ToString("N")[..8].ToUpper()}";
-        var invitationCode = $"INV-{Guid.NewGuid().ToString("N")[..8].ToUpper()}";
+        var invitationCode = QrCodeService.NewInvitationCode();
         var guestId = Guid.NewGuid();
 
         Guest? createdGuest = null;
@@ -291,7 +295,10 @@ public class GuestService : IGuestService
         if (guestIds != null && guestIds.Any())
             query = query.Where(g => guestIds.Contains(g.Id));
 
-        var guests = await query.ToListAsync();
+        // Cap the working set so a 50k-guest "regenerate all" doesn't materialize the
+        // entire change-tracker. Callers split into chunks via guestIds list when
+        // re-issuing very large events.
+        var guests = await query.Take(BusinessRules.MaxGuestsPerExport).ToListAsync();
         var now = DateTime.UtcNow;
 
         await _uow.BeginTransactionAsync();
@@ -299,9 +306,31 @@ public class GuestService : IGuestService
         {
             foreach (var guest in guests)
             {
+                // CRITICAL: rotate the InvitationCode too. Without this the regenerated
+                // QR is byte-identical to the previous one (same eventId|guestId|invCode|
+                // qrSecret -> same HMAC), so admins who click "regenerate" because they
+                // suspect a leak get the exact same token back — silent revocation
+                // failure. Rotating gives a real new token.
+                guest.InvitationCode = QrCodeService.NewInvitationCode();
                 guest.QrToken = _qrService.GenerateQrToken(eventId, guest.Id, guest.InvitationCode, ev.QrSecret);
                 guest.QrGeneratedAt = now;
             }
+
+            // Audit row so admins can see who triggered a bulk regeneration.
+            await _uow.AuditLogs.LogAsync(new AuditLog
+            {
+                UserId = _currentUser.UserId,
+                UserName = _currentUser.UserName,
+                Action = "GenerateQr",
+                EntityType = "Event",
+                EntityId = eventId.ToString(),
+                EventId = eventId,
+                EventName = ev.EventName,
+                Detail = guestIds != null && guestIds.Any()
+                    ? $"Tạo lại QR cho {guests.Count} khách (đã chọn)"
+                    : $"Tạo lại QR cho {guests.Count} khách (toàn bộ)",
+                IpAddress = _currentUser.IpAddress
+            });
 
             await _uow.SaveChangesAsync();
             await _uow.CommitAsync();
@@ -315,10 +344,13 @@ public class GuestService : IGuestService
         return Result<int>.Ok(guests.Count, $"Đã tạo mã QR cho {guests.Count} khách mời.");
     }
 
-    public async Task<Result> UpdateSeatAsync(Guid guestId, string? seatNumber)
+    public async Task<Result> UpdateSeatAsync(Guid eventId, Guid guestId, string? seatNumber)
     {
         var guest = await _uow.Guests.GetByIdAsync(guestId);
         if (guest == null) return Result.Fail(GuestNotFound);
+        // Reject cross-event tampering at the service layer too: even if the controller
+        // filter passes, the supplied EventId must match the guest's actual event.
+        if (guest.EventId != eventId) return Result.Fail(NoPermission);
         if (!await _eventAuth.CanAccessEventAsync(guest.EventId))
             return Result.Fail(NoPermission);
 
@@ -367,12 +399,13 @@ public class GuestService : IGuestService
         return Result.Ok("Cập nhật chỗ ngồi thành công.");
     }
 
-    public async Task<Result<byte[]>> GetQrImageAsync(Guid guestId)
+    public async Task<Result<byte[]>> GetQrImageAsync(Guid eventId, Guid guestId)
     {
         var guest = await _uow.Guests.GetByIdAsync(guestId);
         if (guest == null || string.IsNullOrEmpty(guest.QrToken))
             return Result<byte[]>.Fail("QR chưa được tạo cho khách mời này.");
 
+        if (guest.EventId != eventId) return Result<byte[]>.Fail(NoPermission);
         if (!await _eventAuth.CanAccessEventAsync(guest.EventId))
             return Result<byte[]>.Fail(NoPermission);
 
@@ -380,16 +413,17 @@ public class GuestService : IGuestService
         return Result<byte[]>.Ok(imageBytes);
     }
 
-    public async Task<Result> CancelGuestAsync(Guid id)
+    public async Task<Result> CancelGuestAsync(Guid eventId, Guid guestId)
     {
-        var guest = await _uow.Guests.GetByIdAsync(id);
+        var guest = await _uow.Guests.GetByIdAsync(guestId);
         if (guest == null) return Result.Fail(GuestNotFound);
+        if (guest.EventId != eventId) return Result.Fail(NoPermission);
         if (!await _eventAuth.CanAccessEventAsync(guest.EventId))
             return Result.Fail(NoPermission);
 
         await _uow.ExecuteInTransactionWithRetryAsync(async () =>
         {
-            var current = await _uow.Guests.GetByIdAsync(id)
+            var current = await _uow.Guests.GetByIdAsync(guestId)
                 ?? throw new InvalidOperationException(GuestNotFound);
 
             current.CheckinStatus = CheckinStatus.Cancelled;
@@ -425,7 +459,7 @@ public class GuestService : IGuestService
         if (!ev.IsCheckinOpen()) return Result<GuestDto>.Fail("Check-in chưa mở.");
 
         var guestCode = $"W-{Guid.NewGuid().ToString("N")[..8].ToUpper()}";
-        var invCode = $"WLK-{Guid.NewGuid().ToString("N")[..8].ToUpper()}";
+        var invCode = QrCodeService.NewInvitationCode("WLK");
         var guestId = Guid.NewGuid();
 
         Guest? created = null;
@@ -675,9 +709,13 @@ public class GuestService : IGuestService
         return false;
     }
 
+    // InvitationCode is intentionally OMITTED from list/detail DTOs. It is the
+    // unforgeable seed used server-side for QR HMAC; exposing it to any DoiTac would
+    // let a partner reconstruct any guest's QR offline (combined with the leaked
+    // event QrSecret… which we don't, but defense in depth).
     private static GuestDto MapListItemToDto(Domain.Common.GuestListItem g) => new(
         g.Id, g.EventId, g.GuestCode, g.FullName,
-        g.GuestGroup, g.SlotCount, g.SeatNumber, g.InvitationCode,
+        g.GuestGroup, g.SlotCount, g.SeatNumber,
         g.CheckinStatus, g.CheckinTime, g.CheckinGate, g.CheckinBy,
         g.Notes, g.HasQrCode, g.CreatedAt
     );
@@ -687,7 +725,6 @@ public class GuestService : IGuestService
         g.GuestGroup,
         g.SlotCount,
         g.SeatNumber,
-        g.InvitationCode,
         g.CheckinStatus, g.CheckinTime,
         g.CheckinGate, g.CheckinBy,
         g.Notes, !string.IsNullOrEmpty(g.QrToken), g.CreatedAt

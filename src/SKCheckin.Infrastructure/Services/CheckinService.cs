@@ -312,54 +312,106 @@ public class CheckinService : ICheckinService
         if (!await _eventAuth.CanAccessEventAsync(eventId))
             return Fail(NoPermission);
 
-        var ev = await _uow.Events.GetByIdAsync(eventId);
-        if (ev == null) return Fail(EventNotFound);
-        if (!ev.IsCheckinOpen()) return Fail(CheckinNotOpen);
+        // Pre-flight read so we can return user-friendly errors WITHOUT entering the
+        // serializable transaction. The actual mutation re-reads inside the tx so the
+        // commit is consistent under concurrent QR scans.
+        var preGuest = await _uow.Guests.ReadOnlyQuery().FirstOrDefaultAsync(g => g.Id == guestId);
+        if (preGuest == null || preGuest.EventId != eventId) return Fail(GuestNotFound);
 
-        var guest = await _uow.Guests.GetByIdAsync(guestId);
-        if (guest == null || guest.EventId != eventId) return Fail(GuestNotFound);
-        if (!guest.CanCheckin())
+        CheckinResponse? response = null;
+
+        try
         {
-            var message = guest.CheckinStatus == CheckinStatus.CheckedIn
-                ? $"Khách đã check-in lúc {ToVnTime(guest.CheckinTime!.Value):HH:mm dd/MM}"
-                : "Khách đã bị hủy!";
-            var response = new CheckinResponse(false, guest.CheckinStatus, MapToCheckinInfo(guest),
-                message, guest.CheckinStatus == CheckinStatus.CheckedIn ? "yellow" : "red");
-            return Result<CheckinResponse>.Fail(response, message);
+            await _uow.ExecuteInTransactionWithRetryAsync(async () =>
+            {
+                // Re-read inside the tx — IsCheckinOpen, guest status, gate validity all
+                // could have changed between the pre-flight and now.
+                var ev = await _uow.Events.GetByIdAsync(eventId)
+                    ?? throw new InvalidOperationException(EventNotFound);
+                if (!ev.IsCheckinOpen()) throw new InvalidOperationException(CheckinNotOpen);
+
+                var guest = await _uow.Guests.GetByIdAsync(guestId)
+                    ?? throw new InvalidOperationException(GuestNotFound);
+                if (guest.EventId != eventId) throw new InvalidOperationException(GuestNotFound);
+
+                if (!guest.CanCheckin())
+                {
+                    var msg = guest.CheckinStatus == CheckinStatus.CheckedIn
+                        ? $"Khách đã check-in lúc {ToVnTime(guest.CheckinTime!.Value):HH:mm dd/MM}"
+                        : "Khách đã bị hủy!";
+                    response = new CheckinResponse(false, guest.CheckinStatus, MapToCheckinInfo(guest),
+                        msg, guest.CheckinStatus == CheckinStatus.CheckedIn ? "yellow" : "red");
+                    return;
+                }
+
+                var gate = gateId.HasValue ? await _uow.Gates.GetByIdAsync(gateId.Value) : null;
+                if (gate != null && gate.EventId != eventId) gate = null;
+
+                guest.MarkCheckedIn(gate?.GateName, _currentUser.UserName);
+                await _uow.Guests.UpdateAsync(guest);
+
+                // Always insert a Checkin audit row for the mutation, mirroring the
+                // QR-scan path. Without this, a `Manual` flow leaves only the AuditLog
+                // entry but no Checkins-table row — splitting the forensic trail.
+                await _uow.Checkins.AddAsync(new Checkin
+                {
+                    EventId = eventId,
+                    GuestId = guest.Id,
+                    GateId = gate?.Id,
+                    ScannedBy = _currentUser.UserName ?? "System",
+                    ScannedAt = DateTime.UtcNow,
+                    QrData = guest.QrToken ?? "",
+                    IsValid = true,
+                    IpAddress = ipAddress,
+                    CreatedBy = _currentUser.UserName
+                });
+
+                await _uow.AuditLogs.LogAsync(new AuditLog
+                {
+                    UserId = _currentUser.UserId,
+                    UserName = _currentUser.UserName,
+                    Action = "ManualCheckin",
+                    EntityType = "Guest",
+                    EntityId = guest.Id.ToString(),
+                    EventId = ev.Id,
+                    EventName = ev.EventName,
+                    Detail = $"Check-in thủ công \"{guest.FullName}\" ({guest.SlotCount} vé)",
+                    IpAddress = ipAddress
+                });
+
+                response = new CheckinResponse(true, CheckinStatus.CheckedIn, MapToCheckinInfo(guest),
+                    ManualCheckinSuccess, "green");
+            });
+        }
+        catch (InvalidOperationException ex) when (ex.Message == EventNotFound)
+        {
+            return Fail(EventNotFound);
+        }
+        catch (InvalidOperationException ex) when (ex.Message == CheckinNotOpen)
+        {
+            return Fail(CheckinNotOpen);
+        }
+        catch (InvalidOperationException ex) when (ex.Message == GuestNotFound)
+        {
+            return Fail(GuestNotFound);
         }
 
-        var gate = gateId.HasValue ? await _uow.Gates.GetByIdAsync(gateId.Value) : null;
-        if (gate != null && gate.EventId != eventId) gate = null;
-
-        guest.MarkCheckedIn(gate?.GateName, _currentUser.UserName);
-        await _uow.Guests.UpdateAsync(guest);
-
-        await _uow.AuditLogs.LogAsync(new AuditLog
-        {
-            UserId = _currentUser.UserId,
-            UserName = _currentUser.UserName,
-            Action = "ManualCheckin",
-            EntityType = "Guest",
-            EntityId = guest.Id.ToString(),
-            EventId = ev.Id,
-            EventName = ev.EventName,
-            Detail = $"Check-in thủ công \"{guest.FullName}\" ({guest.SlotCount} vé)",
-            IpAddress = ipAddress
-        });
-
-        await _uow.SaveChangesAsync();
+        if (response == null) return Fail("Không thể check-in.");
         _cache.Remove($"stats:{eventId}");
-        _logger.LogInformation("Manual checkin: {GuestName} ({GuestCode})", guest.FullName, guest.GuestCode);
-
-        return Result<CheckinResponse>.Ok(new CheckinResponse(true, CheckinStatus.CheckedIn, MapToCheckinInfo(guest),
-            ManualCheckinSuccess, "green"));
+        _logger.LogInformation("Manual checkin attempted for guest {GuestId}: success={Success}", guestId, response.Success);
+        return response.Success
+            ? Result<CheckinResponse>.Ok(response)
+            : Result<CheckinResponse>.Fail(response, response.Message ?? "");
     }
 
-    public async Task<Result> UndoCheckinAsync(Guid guestId, string? ipAddress = null)
+    public async Task<Result> UndoCheckinAsync(Guid eventId, Guid guestId, string? ipAddress = null)
     {
         var guest = await _uow.Guests.GetByIdAsync(guestId);
         if (guest == null) return Result.Fail(GuestNotFound);
 
+        // Reject cross-event tampering: even if the controller filter passes, the body
+        // EventId must match the guest's actual event.
+        if (guest.EventId != eventId) return Result.Fail(NoPermission);
         if (!await _eventAuth.CanAccessEventAsync(guest.EventId))
             return Result.Fail(NoPermission);
 
@@ -430,8 +482,11 @@ public class CheckinService : ICheckinService
     }
 
     private static GuestCheckinInfoDto MapToCheckinInfo(Guest g) => new(
+        // InvitationCode is intentionally not exposed in scanner responses any more —
+        // it is a pre-shared seed used only server-side for QR HMAC. Leaking it lets
+        // any partner reconstruct another guest's QR off-line.
         g.Id, g.FullName,
-        g.GuestCode, g.InvitationCode, g.GuestGroup,
+        g.GuestCode, g.GuestGroup,
         g.SlotCount, g.SeatNumber,
         g.CheckinStatus, g.CheckinTime, g.CheckinGate, g.Notes
     );

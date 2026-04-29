@@ -16,7 +16,9 @@ public class Event : BaseEntity
     public EventStatus Status { get; set; } = EventStatus.Draft;
     public int TotalGuestCount { get; set; }
     public int TotalSlotCount { get; set; }
-    public string QrSecret { get; set; } = Guid.NewGuid().ToString("N");
+    // 256-bit hex (32 bytes from CSPRNG). Set on construction; rotation is performed
+    // via Event.RotateQrSecret() which invalidates every previously-issued QR.
+    public string QrSecret { get; set; } = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
     public DateTime? CheckinStartTime { get; set; }
     public DateTime? CheckinEndTime { get; set; }
 
@@ -90,4 +92,14 @@ public class Event : BaseEntity
 
     public bool CanDelete()
         => Status is not EventStatus.Active and not EventStatus.Completed;
+
+    /// <summary>
+    /// Rotate the per-event signing secret. After rotation every previously-issued
+    /// QR token will fail verification — callers must regenerate guest QrToken
+    /// values in the same transaction.
+    /// </summary>
+    public void RotateQrSecret()
+    {
+        QrSecret = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+    }
 }

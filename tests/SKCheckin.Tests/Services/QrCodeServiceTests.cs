@@ -18,11 +18,14 @@ public class QrCodeServiceTests
 
         Assert.NotNull(token);
         var parts = token.Split('|');
-        Assert.Equal(4, parts.Length);
+        // v2 format: eventId|guestId|invitationCode|issuedUnix|expiresUnix|signature
+        Assert.Equal(6, parts.Length);
         Assert.Equal(eventId.ToString(), parts[0]);
         Assert.Equal(guestId.ToString(), parts[1]);
         Assert.Equal(invCode, parts[2]);
-        Assert.NotEmpty(parts[3]); // signature
+        Assert.True(long.TryParse(parts[3], out var issued) && issued > 0, "issued must be a unix timestamp");
+        Assert.True(long.TryParse(parts[4], out var expires) && expires > issued, "expires must be after issued");
+        Assert.NotEmpty(parts[5]); // signature
     }
 
     [Fact]

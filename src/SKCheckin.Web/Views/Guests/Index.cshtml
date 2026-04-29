@@ -233,7 +233,7 @@
         if (qrBtn) {
             const guestId = qrBtn.dataset.showQr;
             const guestName = qrBtn.dataset.guestName;
-            const url = '/api/guests/qr-image?guestId=' + guestId;
+            const url = '/api/guests/qr-image?eventId=' + encodeURIComponent(eventId) + '&guestId=' + encodeURIComponent(guestId);
             document.getElementById('qrGuestName').textContent = guestName;
             document.getElementById('qrImage').src = url;
             document.getElementById('qrDownloadLink').href = url;
@@ -316,7 +316,7 @@
             const res = await fetch('/api/guests/cancel', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', ...(csrfToken ? { 'RequestVerificationToken': csrfToken } : {}) },
-                body: JSON.stringify({ guestId })
+                body: JSON.stringify({ eventId, guestId })
             });
             const json = await res.json();
             if (json.success) { loadData(); showToast('Đã huỷ khách mời', 'success'); }
@@ -388,13 +388,31 @@
     function renderSavedChips() {
         const container = document.getElementById('savedFilterChips');
         const saved = loadSavedFilters();
-        container.innerHTML = saved.length === 0
-            ? '<span class="text-xs text-slate-300">(chưa có)</span>'
-            : saved.map((f, i) => `
-                <span class="inline-flex items-center gap-1 px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded text-xs cursor-pointer" data-saved-idx="${i}">
-                    <span>${f.name}</span>
-                    <button class="text-slate-400 hover:text-red-600" data-saved-del="${i}" title="Xoá">×</button>
-                </span>`).join('');
+        container.replaceChildren();
+        if (saved.length === 0) {
+            const empty = document.createElement('span');
+            empty.className = 'text-xs text-slate-300';
+            empty.textContent = '(chưa có)';
+            container.appendChild(empty);
+            return;
+        }
+        // Self-XSS today (saved in user's own localStorage from a prompt) but combined
+        // with any other XSS sink that writes to localStorage this would pivot.
+        // textContent + DOM building keeps this watertight.
+        saved.forEach((f, i) => {
+            const chip = document.createElement('span');
+            chip.className = 'inline-flex items-center gap-1 px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded text-xs cursor-pointer';
+            chip.dataset.savedIdx = String(i);
+            const name = document.createElement('span');
+            name.textContent = f.name ?? '';
+            const del = document.createElement('button');
+            del.className = 'text-slate-400 hover:text-red-600';
+            del.dataset.savedDel = String(i);
+            del.title = 'Xoá';
+            del.textContent = '×';
+            chip.append(name, del);
+            container.appendChild(chip);
+        });
     }
     document.getElementById('saveCurrentFilter').addEventListener('click', async () => {
         const state = getCurrentFilterState();

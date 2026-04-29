@@ -26,7 +26,10 @@ public class UserServiceTests
         _emailMock = new Mock<IEmailService>();
         _loggerMock = new Mock<ILogger<UserService>>();
         _userRepoMock = new Mock<IRepository<User>>();
+        var auditRepo = new Mock<IAuditLogRepository>();
+        auditRepo.Setup(x => x.LogAsync(It.IsAny<AuditLog>())).Returns(Task.CompletedTask);
         _uowMock.Setup(x => x.Users).Returns(_userRepoMock.Object);
+        _uowMock.Setup(x => x.AuditLogs).Returns(auditRepo.Object);
         _userRepoMock.Setup(x => x.Query()).Returns(TestHelpers.EmptyQueryable<User>());
         _uowMock.Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
         _sut = new UserService(_uowMock.Object, _currentUserMock.Object, _emailMock.Object, _loggerMock.Object);

@@ -47,6 +47,15 @@ public class CheckinConfiguration : IEntityTypeConfiguration<Checkin>
         builder.HasIndex(e => new { e.EventId, e.ScannedAt });
         builder.HasIndex(e => e.IsValid);
         builder.HasIndex(e => new { e.EventId, e.IsValid, e.ScannedAt });
+        // Partial unique index: at most one valid (IsValid=true, IsDeleted=false,
+        // GuestId set) Checkin row per (EventId, GuestId). DB-level safety net so
+        // duplicate-safety doesn't depend solely on app-level invariants + isolation
+        // level; if a future code path skips MarkCheckedIn (or isolation is lowered
+        // to ReadCommitted), the unique constraint catches it.
+        builder.HasIndex(e => new { e.EventId, e.GuestId })
+            .IsUnique()
+            .HasFilter("\"IsValid\" = true AND \"GuestId\" IS NOT NULL")
+            .HasDatabaseName("UX_Checkins_EventId_GuestId_Valid");
         builder.HasOne(e => e.Event).WithMany(ev => ev.Checkins).HasForeignKey(e => e.EventId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne(e => e.Guest).WithMany(g => g.Checkins).HasForeignKey(e => e.GuestId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne(e => e.Gate).WithMany().HasForeignKey(e => e.GateId).OnDelete(DeleteBehavior.SetNull);

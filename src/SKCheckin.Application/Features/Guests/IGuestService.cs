@@ -16,9 +16,9 @@ public interface IGuestService
     Task<Result<GuestDto>> UpdateAsync(Guid id, UpdateGuestRequest request);
     Task<Result> DeleteAsync(Guid id);
     Task<Result<int>> GenerateQrCodesAsync(Guid eventId, List<Guid>? guestIds = null);
-    Task<Result> UpdateSeatAsync(Guid guestId, string? seatNumber);
-    Task<Result<byte[]>> GetQrImageAsync(Guid guestId);
-    Task<Result> CancelGuestAsync(Guid id);
+    Task<Result> UpdateSeatAsync(Guid eventId, Guid guestId, string? seatNumber);
+    Task<Result<byte[]>> GetQrImageAsync(Guid eventId, Guid guestId);
+    Task<Result> CancelGuestAsync(Guid eventId, Guid guestId);
     Task<Result<GuestDto>> WalkInAsync(Guid eventId, string fullName, int slotCount = 1);
     Task<Result<List<GuestDto>>> GetNotCheckedInAsync(Guid eventId, string? search = null);
     Task<Result<int>> BulkDeleteAsync(Guid eventId, List<Guid> guestIds);

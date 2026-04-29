@@ -28,6 +28,15 @@ public class AuthService : IAuthService
     private const int MaxFailedAttempts = Application.Common.BusinessRules.MaxFailedLoginAttempts;
     private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(Application.Common.BusinessRules.LockoutMinutes);
 
+    /// <summary>
+    /// Pre-computed BCrypt hash used to absorb timing on the unknown-user path so it
+    /// runs roughly the same total CPU as the known-user wrong-password path. Verified
+    /// once at static init; the value is a hash of "no-such-user-placeholder" with cost 11.
+    /// </summary>
+    private static readonly string DummyBCryptHash = BCrypt.Net.BCrypt.HashPassword("no-such-user-placeholder");
+
+    public const string SecurityStampClaimType = "sks";
+
     public AuthService(IUnitOfWork unitOfWork, AppDbContext db, IOptions<JwtSettings> jwtSettings, ILogger<AuthService> logger)
     {
         _unitOfWork = unitOfWork;
@@ -38,27 +47,70 @@ public class AuthService : IAuthService
 
     public async Task<Result<LoginResponse>> LoginAsync(LoginRequest request, string? ipAddress = null)
     {
+        // Constant-time scaffolding: every code path performs (BCrypt.Verify against some
+        // hash) + (one DB write to a single user row or a no-op), then returns. This
+        // closes the user-enumeration timing oracle (~5 ms unknown vs ~150 ms known).
         var user = await _unitOfWork.Users.Query()
             .FirstOrDefaultAsync(u => (u.Username == request.Username || u.Email == request.Username) && u.IsActive);
 
         if (user == null)
         {
-            BCrypt.Net.BCrypt.HashPassword(request.Password);
+            // Burn the same CPU as a real verify to flatten timing.
+            BCrypt.Net.BCrypt.Verify(request.Password, DummyBCryptHash);
+            // Audit-log failed login for an unknown user — without this the audit table
+            // cannot show probe activity from the SECRETS.md incident-response runbook.
+            await _unitOfWork.AuditLogs.LogAsync(new AuditLog
+            {
+                UserName = request.Username,
+                Action = "LoginFailed",
+                EntityType = "User",
+                EntityId = "(unknown)",
+                Detail = "Unknown username or email",
+                IpAddress = ipAddress
+            });
+            await _unitOfWork.SaveChangesAsync();
             _logger.LogWarning("Failed login attempt for unknown user {Username} from {Ip}", request.Username, ipAddress);
+            return Result<LoginResponse>.Fail(Application.Common.Msg.InvalidCredentials);
+        }
+
+        // Lockout check first; reveal lockout via uniform message + audit row.
+        if (user.LockoutEnd.HasValue && user.LockoutEnd.Value > DateTime.UtcNow)
+        {
+            // Burn equivalent CPU.
+            BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash ?? DummyBCryptHash);
+            await _unitOfWork.AuditLogs.LogAsync(new AuditLog
+            {
+                UserId = user.Id,
+                UserName = user.Username,
+                Action = "LoginFailed",
+                EntityType = "User",
+                EntityId = user.Id.ToString(),
+                Detail = "Account locked",
+                IpAddress = ipAddress
+            });
+            await _unitOfWork.SaveChangesAsync();
+            _logger.LogWarning("Locked out login attempt for {Username} from {Ip}", request.Username, ipAddress);
             return Result<LoginResponse>.Fail(Application.Common.Msg.InvalidCredentials);
         }
 
         if (!user.IsPasswordSet || string.IsNullOrEmpty(user.PasswordHash))
         {
-            return Result<LoginResponse>.Fail(Application.Common.Msg.AccountNotActivated);
-        }
-
-        // Check lockout
-        if (user.LockoutEnd.HasValue && user.LockoutEnd.Value > DateTime.UtcNow)
-        {
-            var remaining = (int)(user.LockoutEnd.Value - DateTime.UtcNow).TotalMinutes + 1;
-            _logger.LogWarning("Locked out login attempt for {Username} from {Ip}", request.Username, ipAddress);
-            return Result<LoginResponse>.Fail($"Tài khoản đã bị khóa. Vui lòng thử lại sau {remaining} phút.");
+            // Run a verify against the dummy so the not-activated branch matches timing
+            // of the wrong-password branch. Return uniform message — do NOT leak that
+            // the account exists but is awaiting password set.
+            BCrypt.Net.BCrypt.Verify(request.Password, DummyBCryptHash);
+            await _unitOfWork.AuditLogs.LogAsync(new AuditLog
+            {
+                UserId = user.Id,
+                UserName = user.Username,
+                Action = "LoginFailed",
+                EntityType = "User",
+                EntityId = user.Id.ToString(),
+                Detail = "Account not activated",
+                IpAddress = ipAddress
+            });
+            await _unitOfWork.SaveChangesAsync();
+            return Result<LoginResponse>.Fail(Application.Common.Msg.InvalidCredentials);
         }
 
         if (!BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
@@ -80,6 +132,20 @@ public class AuthService : IAuthService
                           ELSE ""LockoutEnd""
                        END
                  WHERE ""Id"" = {user.Id}");
+
+            await _unitOfWork.AuditLogs.LogAsync(new AuditLog
+            {
+                UserId = user.Id,
+                UserName = user.Username,
+                Action = newCount >= MaxFailedAttempts ? "AccountLocked" : "LoginFailed",
+                EntityType = "User",
+                EntityId = user.Id.ToString(),
+                Detail = newCount >= MaxFailedAttempts
+                    ? $"Locked after {newCount} failed attempts"
+                    : $"Failed login attempt ({newCount}/{MaxFailedAttempts})",
+                IpAddress = ipAddress
+            });
+            await _unitOfWork.SaveChangesAsync();
 
             if (newCount >= MaxFailedAttempts)
                 _logger.LogWarning("Account {Username} locked after {Count} failed attempts from {Ip}",
@@ -116,7 +182,8 @@ public class AuthService : IAuthService
 
         return Result<LoginResponse>.Ok(new LoginResponse(
             token, refreshToken,
-            new UserDto(user.Id, user.Username, user.Email, user.FullName, user.Role, user.IsActive, user.LastLoginAt)
+            new UserDto(user.Id, user.Username, user.Email, user.FullName, user.Role, user.IsActive, user.LastLoginAt),
+            user.SecurityStamp
         ));
     }
 
@@ -125,9 +192,21 @@ public class AuthService : IAuthService
         var user = await _unitOfWork.Users.GetByIdAsync(userId);
         if (user == null) return Result.Fail(Msg.UserNotFound);
 
+        // Bump the security stamp so any other already-issued cookies are invalidated
+        // on their next OnValidatePrincipal pass. Also wipe the refresh token.
+        user.SecurityStamp = Guid.NewGuid().ToString("N");
         user.RefreshToken = null;
         user.RefreshTokenExpiry = null;
         await _unitOfWork.Users.UpdateAsync(user);
+
+        await _unitOfWork.AuditLogs.LogAsync(new AuditLog
+        {
+            UserId = user.Id,
+            UserName = user.Username,
+            Action = "Logout",
+            EntityType = "User",
+            EntityId = user.Id.ToString()
+        });
         await _unitOfWork.SaveChangesAsync();
 
         return Result.Ok("Đăng xuất thành công.");
@@ -141,8 +220,25 @@ public class AuthService : IAuthService
         if (!BCrypt.Net.BCrypt.Verify(request.CurrentPassword, user.PasswordHash))
             return Result.Fail("Mật khẩu hiện tại không đúng.");
 
+        var (valid, error) = Application.Common.PasswordPolicy.Validate(request.NewPassword);
+        if (!valid) return Result.Fail(error!);
+
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
+        // Rotate stamp + clear refresh token so any existing sessions on other devices
+        // are kicked. Industry standard "change password ⇒ all sessions logout".
+        user.SecurityStamp = Guid.NewGuid().ToString("N");
+        user.RefreshToken = null;
+        user.RefreshTokenExpiry = null;
         await _unitOfWork.Users.UpdateAsync(user);
+
+        await _unitOfWork.AuditLogs.LogAsync(new AuditLog
+        {
+            UserId = user.Id,
+            UserName = user.Username,
+            Action = "ChangePassword",
+            EntityType = "User",
+            EntityId = user.Id.ToString()
+        });
         await _unitOfWork.SaveChangesAsync();
 
         return Result.Ok("Đổi mật khẩu thành công.");
@@ -178,7 +274,8 @@ public class AuthService : IAuthService
 
         return Result<LoginResponse>.Ok(new LoginResponse(
             token, newRefreshToken,
-            new UserDto(user.Id, user.Username, user.Email, user.FullName, user.Role, user.IsActive, user.LastLoginAt)
+            new UserDto(user.Id, user.Username, user.Email, user.FullName, user.Role, user.IsActive, user.LastLoginAt),
+            user.SecurityStamp
         ));
     }
 
@@ -198,6 +295,14 @@ public class AuthService : IAuthService
         user.ResetPasswordExpiry = DateTime.UtcNow.AddHours(BusinessRules.ResetTokenHours);
 
         await _unitOfWork.Users.UpdateAsync(user);
+        await _unitOfWork.AuditLogs.LogAsync(new AuditLog
+        {
+            UserId = user.Id,
+            UserName = user.Username,
+            Action = "PasswordResetRequested",
+            EntityType = "User",
+            EntityId = user.Id.ToString()
+        });
         await _unitOfWork.SaveChangesAsync();
 
         _logger.LogInformation("Password reset requested for {Email}", email);
@@ -214,6 +319,8 @@ public class AuthService : IAuthService
 
         var hashedToken = HashToken(request.Token);
         string? emailForLog = null;
+        Guid? auditUserId = null;
+        string? auditUserName = null;
         var failure = (string?)null;
 
         // Single atomic transaction with retry — password change and token invalidation
@@ -236,11 +343,31 @@ public class AuthService : IAuthService
             user.ResetPasswordExpiry = null;
             user.FailedLoginCount = 0;
             user.LockoutEnd = null;
+            // Reset rotates the stamp + clears the refresh token, kicking any session
+            // an attacker may already hold from an unrelated capture.
+            user.SecurityStamp = Guid.NewGuid().ToString("N");
+            user.RefreshToken = null;
+            user.RefreshTokenExpiry = null;
             await _unitOfWork.Users.UpdateAsync(user);
             emailForLog = user.Email;
+            auditUserId = user.Id;
+            auditUserName = user.Username;
         });
 
         if (failure != null) return Result.Fail(failure);
+
+        if (auditUserId.HasValue)
+        {
+            await _unitOfWork.AuditLogs.LogAsync(new AuditLog
+            {
+                UserId = auditUserId,
+                UserName = auditUserName,
+                Action = "PasswordReset",
+                EntityType = "User",
+                EntityId = auditUserId.Value.ToString()
+            });
+            await _unitOfWork.SaveChangesAsync();
+        }
 
         _logger.LogInformation("Password reset completed for {Email}", emailForLog);
         return Result.Ok("Đặt lại mật khẩu thành công. Bạn có thể đăng nhập.");
@@ -257,7 +384,8 @@ public class AuthService : IAuthService
             new Claim(ClaimTypes.Name, user.Username),
             new Claim(ClaimTypes.Email, user.Email),
             new Claim(ClaimTypes.GivenName, user.FullName),
-            new Claim(ClaimTypes.Role, user.Role.ToString())
+            new Claim(ClaimTypes.Role, user.Role.ToString()),
+            new Claim(SecurityStampClaimType, user.SecurityStamp ?? "")
         };
 
         var token = new JwtSecurityToken(
@@ -288,7 +416,8 @@ public class AuthService : IAuthService
             new(System.Security.Claims.ClaimTypes.Name, user.Username),
             new(System.Security.Claims.ClaimTypes.Email, user.Email),
             new(System.Security.Claims.ClaimTypes.GivenName, user.FullName),
-            new(System.Security.Claims.ClaimTypes.Role, user.Role.ToString())
+            new(System.Security.Claims.ClaimTypes.Role, user.Role.ToString()),
+            new(SecurityStampClaimType, loginResponse.SecurityStamp ?? "")
         };
 
         var identity = new System.Security.Claims.ClaimsIdentity(claims,

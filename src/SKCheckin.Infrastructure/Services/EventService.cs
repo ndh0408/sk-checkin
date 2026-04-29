@@ -138,6 +138,21 @@ public class EventService : IEventService
                     Role = EventRole.Admin
                 });
             }
+
+            // Audit row so admins can see who created the event. Previously only a
+            // Serilog Information line existed, which is dropped at LogLevel=Warning.
+            await _uow.AuditLogs.LogAsync(new AuditLog
+            {
+                UserId = _currentUser.UserId,
+                UserName = _currentUser.UserName,
+                Action = "CreateEvent",
+                EntityType = "Event",
+                EntityId = entity.Id.ToString(),
+                EventId = entity.Id,
+                EventName = entity.EventName,
+                Detail = $"Tạo sự kiện \"{entity.EventName}\" ({eventCode})",
+                IpAddress = _currentUser.IpAddress
+            });
         });
 
         _logger.LogInformation("Event {EventCode} created by {User}", eventCode, _currentUser.UserName);
@@ -194,6 +209,21 @@ public class EventService : IEventService
                         .SetProperty(g => g.QrGeneratedAt, _ => (DateTime?)null));
                 _logger.LogInformation("Event {EventCode} cancelled: revoked {Count} QR codes", saved.EventCode, revokedCount);
             }
+
+            await _uow.AuditLogs.LogAsync(new AuditLog
+            {
+                UserId = _currentUser.UserId,
+                UserName = _currentUser.UserName,
+                Action = "UpdateEvent",
+                EntityType = "Event",
+                EntityId = saved.Id.ToString(),
+                EventId = saved.Id,
+                EventName = saved.EventName,
+                Detail = willCancel
+                    ? $"Cập nhật + huỷ sự kiện \"{saved.EventName}\""
+                    : $"Cập nhật sự kiện \"{saved.EventName}\"",
+                IpAddress = _currentUser.IpAddress
+            });
         });
 
         return Result<EventDto>.Ok(MapToDto(saved!), "Cập nhật sự kiện thành công.");

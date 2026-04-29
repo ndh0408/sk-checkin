@@ -20,7 +20,10 @@ public class EventAuthorizationService : IEventAuthorizationService
     private readonly Dictionary<Guid, bool> _accessCache = new();
     private readonly Dictionary<Guid, EventRole?> _eventRoleCache = new();
 
-    private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(60);
+    // Short cache TTL: revocation propagates within seconds across replicas even
+    // if InvalidateAccess is forgotten on some path. Longer TTLs are a real-world
+    // attack window because per-event access changes during live events.
+    private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(10);
 
     public EventAuthorizationService(
         ICurrentUserService currentUser,

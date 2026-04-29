@@ -17,7 +17,7 @@ namespace SKCheckin.Infrastructure.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "8.0.25")
+                .HasAnnotation("ProductVersion", "8.0.26")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -178,6 +178,11 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                     b.HasIndex("IsValid");
 
                     b.HasIndex("ScannedAt");
+
+                    b.HasIndex("EventId", "GuestId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Checkins_EventId_GuestId_Valid")
+                        .HasFilter("\"IsValid\" = true AND \"GuestId\" IS NOT NULL");
 
                     b.HasIndex("EventId", "ScannedAt");
 
@@ -776,7 +781,8 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("ResetPasswordToken")
-                        .HasColumnType("text");
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<int>("Role")
                         .HasColumnType("integer");
@@ -786,6 +792,11 @@ namespace SKCheckin.Infrastructure.Data.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("xid")
                         .HasColumnName("xmin");
+
+                    b.Property<string>("SecurityStamp")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");

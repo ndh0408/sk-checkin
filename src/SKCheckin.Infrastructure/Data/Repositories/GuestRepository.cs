@@ -53,7 +53,7 @@ public class GuestRepository : Repository<Guest>, IGuestRepository
             .Take(pageSize)
             .Select(g => new Domain.Common.GuestListItem(
                 g.Id, g.EventId, g.GuestCode, g.FullName,
-                g.GuestGroup, g.SlotCount, g.SeatNumber, g.InvitationCode,
+                g.GuestGroup, g.SlotCount, g.SeatNumber,
                 g.CheckinStatus, g.CheckinTime, g.CheckinGate, g.CheckinBy,
                 g.Notes, g.QrToken != "", g.CreatedAt))
             .ToListAsync();

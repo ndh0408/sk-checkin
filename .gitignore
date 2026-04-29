@@ -39,8 +39,18 @@ appsettings.*.local.json
 *.pfx
 secrets.json
 
-# Publish output
+# Data Protection master keys — NEVER commit (contains plaintext AES key by default)
+data-protection-keys/
+src/**/data-protection-keys/
+
+# Released builds (published binaries + per-release config copies)
+releases/
 publish/
+publish-staging/
+
+# Operational scripts containing secrets — wrappers must read from env vars only,
+# but in case anyone re-introduces hardcoded values keep them out of source.
+scripts/*-wrapper.cmd
 
 # OS
 .DS_Store

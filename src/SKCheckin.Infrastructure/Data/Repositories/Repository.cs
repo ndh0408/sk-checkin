@@ -41,12 +41,12 @@ public class Repository<T> : IRepository<T> where T : BaseEntity
     public virtual async Task SoftDeleteAsync(Guid id)
     {
         var entity = await _dbSet.FindAsync(id);
-        if (entity != null)
-        {
-            entity.IsDeleted = true;
-            entity.DeletedAt = DateTime.UtcNow;
-            _dbSet.Update(entity);
-        }
+        if (entity == null) return;
+        // Stage as Deleted so the AuditingInterceptor's Deleted->Modified branch fires
+        // and stamps DeletedBy from ICurrentUserService. The previous code pre-flipped
+        // IsDeleted and saved as Modified, bypassing the interceptor and leaving
+        // DeletedBy permanently null on Users/EventUsers.
+        _dbSet.Remove(entity);
     }
 
     public virtual async Task<T?> FirstOrDefaultAsync(System.Linq.Expressions.Expression<Func<T, bool>> predicate)

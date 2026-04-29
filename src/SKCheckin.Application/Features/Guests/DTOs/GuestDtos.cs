@@ -7,7 +7,6 @@ public record GuestDto(
     string? GuestGroup,
     int SlotCount,
     string? SeatNumber,
-    string InvitationCode,
     CheckinStatus CheckinStatus, DateTime? CheckinTime,
     string? CheckinGate, string? CheckinBy,
     string? Notes, bool HasQrCode, DateTime CreatedAt
@@ -36,7 +35,7 @@ public record GuestImportResult(
 
 public record ImportError(int Row, string? Field, string Message);
 
-public record UpdateSeatRequest(Guid GuestId, string? SeatNumber);
+public record UpdateSeatRequest(Guid EventId, Guid GuestId, string? SeatNumber);
 
 public record BulkCreateGuestRequest(
     Guid EventId, string NamesText, int SlotCount = 1
@@ -44,7 +43,7 @@ public record BulkCreateGuestRequest(
 
 public record GuestCheckinInfoDto(
     Guid GuestId, string FullName,
-    string GuestCode, string InvitationCode,
+    string GuestCode,
     string? GuestGroup,
     int SlotCount,
     string? SeatNumber,

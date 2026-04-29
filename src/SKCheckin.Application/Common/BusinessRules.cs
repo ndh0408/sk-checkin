@@ -26,6 +26,35 @@ public static class BusinessRules
 
     // Export & Cleanup
     public const int ExportBatchSize = 5000;
+    // Hard ceiling on guests-per-export to prevent OOM. At ~10 KB/QR PNG this caps
+    // the QR ZIP at ~150 MB, the Excel workbook at a few MB. Tune via config if a
+    // future event requires larger but the path then needs streaming, not buffer.
+    public const int MaxGuestsPerExport = 15000;
     public const int ExportFileRetentionDays = 7;
     public const int CompletedJobRetentionDays = 30;
+}
+
+/// <summary>
+/// Helpers shared between import + export to avoid CSV/Excel formula-injection
+/// payloads round-tripping through the system.
+/// </summary>
+public static class CsvSafe
+{
+    /// <summary>
+    /// Escape a cell value for safe insertion into Excel/CSV. Excel interprets cells
+    /// starting with =, +, -, @, TAB, or CR as formulas (HYPERLINK, DDE, cmd|...).
+    /// Prefixing with a single quote forces text mode without altering display
+    /// outside the formula bar. Null and empty strings pass through unchanged.
+    /// </summary>
+    public static string? Sanitize(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return value;
+        var first = value[0];
+        if (first == '=' || first == '+' || first == '-' || first == '@'
+            || first == '\t' || first == '\r' || first == '\n')
+        {
+            return "'" + value;
+        }
+        return value;
+    }
 }

@@ -4,7 +4,7 @@ namespace SKCheckin.Application.Features.Auth.DTOs;
 
 public record LoginRequest(string Username, string Password);
 
-public record LoginResponse(string Token, string RefreshToken, UserDto User);
+public record LoginResponse(string Token, string RefreshToken, UserDto User, string? SecurityStamp = null);
 
 public record ChangePasswordRequest(string CurrentPassword, string NewPassword, string ConfirmPassword);
 

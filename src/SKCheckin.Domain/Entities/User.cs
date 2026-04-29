@@ -23,6 +23,15 @@ public class User : BaseEntity
     public string? ResetPasswordToken { get; set; }
     public DateTime? ResetPasswordExpiry { get; set; }
 
+    /// <summary>
+    /// Random opaque marker rotated on logout / password change / password reset.
+    /// Cookie middleware compares the value embedded in the auth ticket against the
+    /// current DB stamp on every cookie validation; mismatch -> reject the principal.
+    /// This is what gives Logout / ChangePassword the power to actually kill any
+    /// already-issued cookie, instead of waiting for the 8 h absolute timeout.
+    /// </summary>
+    public string SecurityStamp { get; set; } = Guid.NewGuid().ToString("N");
+
     // Domain methods
     public bool IsLockedOut() => LockoutEnd.HasValue && LockoutEnd.Value > DateTime.UtcNow;
 

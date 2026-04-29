@@ -28,6 +28,7 @@ public class GuestsApiController : ControllerBase
     }
 
     [HttpGet("by-event")]
+    [EventScoped]
     public async Task<IActionResult> ByEvent(
         [FromQuery] Guid eventId,
         [FromQuery] int page = 1,
@@ -57,6 +58,7 @@ public class GuestsApiController : ControllerBase
     }
 
     [HttpPost("import")]
+    [EventScoped(minimumRole: SKCheckin.Domain.Enums.EventRole.Operator)]
     public async Task<IActionResult> Import([FromQuery] Guid eventId, IFormFile file, [FromForm] Dictionary<string, string>? columnMappings = null)
     {
         if (file == null || file.Length == 0)
@@ -79,6 +81,7 @@ public class GuestsApiController : ControllerBase
     }
 
     [HttpPost("import-preview")]
+    [EventScoped(minimumRole: SKCheckin.Domain.Enums.EventRole.Operator)]
     public async Task<IActionResult> ImportPreview([FromQuery] Guid eventId, IFormFile file)
     {
         if (file == null || file.Length == 0)
@@ -105,6 +108,7 @@ public class GuestsApiController : ControllerBase
     /// UI shows these before the user clicks the real "Import" button.
     /// </summary>
     [HttpPost("import-dry-run")]
+    [EventScoped(minimumRole: SKCheckin.Domain.Enums.EventRole.Operator)]
     public async Task<IActionResult> ImportDryRun([FromQuery] Guid eventId, IFormFile file, [FromForm] Dictionary<string, string>? columnMappings = null)
     {
         if (file == null || file.Length == 0)
@@ -125,6 +129,7 @@ public class GuestsApiController : ControllerBase
     }
 
     [HttpPost("generate-qr")]
+    [EventScoped(minimumRole: SKCheckin.Domain.Enums.EventRole.Operator)]
     public async Task<IActionResult> GenerateQr([FromQuery] Guid eventId, [FromBody] List<Guid>? guestIds = null)
     {
         var result = await _guestService.GenerateQrCodesAsync(eventId, guestIds);
@@ -135,10 +140,14 @@ public class GuestsApiController : ControllerBase
     }
 
     [HttpPost("update-seat")]
-    [Authorize(AuthenticationSchemes = AuthSchemes.CookiesAndBearer, Policy = PolicyNames.Scanner)]
+    // Seat assignments are an organizing task, not a scanning task. Tightening from
+    // Scanner (NhanVien-allowed) to OrgMember + per-event Operator. Keeps Operator/Admin
+    // and locks NhanVien out, even if they hold a per-event row.
+    [Authorize(AuthenticationSchemes = AuthSchemes.CookiesAndBearer, Policy = PolicyNames.OrgMember)]
+    [EventScoped(minimumRole: SKCheckin.Domain.Enums.EventRole.Operator)]
     public async Task<IActionResult> UpdateSeat([FromBody] UpdateSeatRequest request)
     {
-        var result = await _guestService.UpdateSeatAsync(request.GuestId, request.SeatNumber);
+        var result = await _guestService.UpdateSeatAsync(request.EventId, request.GuestId, request.SeatNumber);
         if (!result.Success)
             return BadRequest(new { success = false, message = result.Message });
 
@@ -150,9 +159,10 @@ public class GuestsApiController : ControllerBase
     }
 
     [HttpGet("qr-image")]
-    public async Task<IActionResult> QrImage([FromQuery] Guid guestId)
+    [EventScoped]
+    public async Task<IActionResult> QrImage([FromQuery] Guid eventId, [FromQuery] Guid guestId)
     {
-        var result = await _guestService.GetQrImageAsync(guestId);
+        var result = await _guestService.GetQrImageAsync(eventId, guestId);
         if (!result.Success)
             return NotFound(new { success = false, message = result.Message });
 
@@ -160,6 +170,7 @@ public class GuestsApiController : ControllerBase
     }
 
     [HttpGet("not-checked-in")]
+    [EventScoped]
     public async Task<IActionResult> NotCheckedIn([FromQuery] Guid eventId, [FromQuery] string? search = null)
     {
         var result = await _guestService.GetNotCheckedInAsync(eventId, search);
@@ -169,13 +180,14 @@ public class GuestsApiController : ControllerBase
     }
 
     [HttpPost("walk-in")]
-    [Authorize(AuthenticationSchemes = AuthSchemes.CookiesAndBearer, Policy = PolicyNames.Scanner)]
+    // Walk-in creates a new guest. Restricted to OrgMember (no NhanVien) AND per-event Staff
+    // so a scanner-only role cannot inflate guest counts. Scanner staff with EventRole.Staff
+    // are still in OrgMember? No — Scanner policy is broader. Keep separate auth per layer.
+    [Authorize(AuthenticationSchemes = AuthSchemes.CookiesAndBearer, Policy = PolicyNames.OrgMember)]
     [ServiceFilter(typeof(IdempotencyFilter))]
+    [EventScoped(minimumRole: SKCheckin.Domain.Enums.EventRole.Staff)]
     public async Task<IActionResult> WalkIn([FromBody] WalkInRequest request)
     {
-        if (!await _eventAuth.CanAccessEventAsync(request.EventId))
-            return Forbid();
-
         var result = await _guestService.WalkInAsync(request.EventId, request.FullName, request.SlotCount);
         if (!result.Success)
             return BadRequest(new { success = false, message = result.Message });
@@ -184,15 +196,17 @@ public class GuestsApiController : ControllerBase
 
     [HttpPost("cancel")]
     [ServiceFilter(typeof(IdempotencyFilter))]
+    [EventScoped(minimumRole: SKCheckin.Domain.Enums.EventRole.Operator)]
     public async Task<IActionResult> CancelGuest([FromBody] CancelGuestRequest request)
     {
-        var result = await _guestService.CancelGuestAsync(request.GuestId);
+        var result = await _guestService.CancelGuestAsync(request.EventId, request.GuestId);
         if (!result.Success)
             return BadRequest(new { success = false, message = result.Message });
         return Ok(new { success = true, message = result.Message });
     }
     [HttpPost("bulk-delete")]
     [ServiceFilter(typeof(IdempotencyFilter))]
+    [EventScoped(minimumRole: SKCheckin.Domain.Enums.EventRole.Admin)]
     public async Task<IActionResult> BulkDelete([FromBody] BulkGuestRequest request)
     {
         var result = await _guestService.BulkDeleteAsync(request.EventId, request.GuestIds);
@@ -203,6 +217,7 @@ public class GuestsApiController : ControllerBase
 
     [HttpPost("bulk-cancel")]
     [ServiceFilter(typeof(IdempotencyFilter))]
+    [EventScoped(minimumRole: SKCheckin.Domain.Enums.EventRole.Admin)]
     public async Task<IActionResult> BulkCancel([FromBody] BulkGuestRequest request)
     {
         var result = await _guestService.BulkCancelAsync(request.EventId, request.GuestIds);
@@ -213,6 +228,7 @@ public class GuestsApiController : ControllerBase
 
     [HttpPost("bulk-update-group")]
     [ServiceFilter(typeof(IdempotencyFilter))]
+    [EventScoped(minimumRole: SKCheckin.Domain.Enums.EventRole.Operator)]
     public async Task<IActionResult> BulkUpdateGroup([FromBody] BulkUpdateGroupRequest request)
     {
         var result = await _guestService.BulkUpdateGroupAsync(request.EventId, request.GuestIds, request.NewGroup);
@@ -223,6 +239,6 @@ public class GuestsApiController : ControllerBase
 }
 
 public record WalkInRequest(Guid EventId, string FullName, int SlotCount = 1);
-public record CancelGuestRequest(Guid GuestId);
+public record CancelGuestRequest(Guid EventId, Guid GuestId);
 public record BulkGuestRequest(Guid EventId, List<Guid> GuestIds);
 public record BulkUpdateGroupRequest(Guid EventId, List<Guid> GuestIds, string? NewGroup);

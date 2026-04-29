@@ -237,7 +237,7 @@
 
                 inputs.forEach(i => i.disabled = true);
                 try {
-                    const res = await apiJson('/api/guests/update-seat', 'POST', { guestId, seatNumber });
+                    const res = await apiJson('/api/guests/update-seat', 'POST', { eventId, guestId, seatNumber });
                     const result = await res.json();
                     if (result.success) {
                         container.dataset.lastSaved = seatNumber;

@@ -32,6 +32,7 @@ public class CheckinApiController : ControllerBase
 
     [HttpPost("scan")]
     [ServiceFilter(typeof(IdempotencyFilter))]
+    [EventScoped(minimumRole: SKCheckin.Domain.Enums.EventRole.Staff)]
     public async Task<IActionResult> Scan([FromBody] CheckinRequest request)
     {
         if (!_currentUser.IsAuthenticated)
@@ -46,6 +47,7 @@ public class CheckinApiController : ControllerBase
     }
 
     [HttpGet("recent")]
+    [EventScoped]
     public async Task<IActionResult> Recent([FromQuery] Guid eventId, [FromQuery] int count = 20)
     {
         if (!await _eventAuth.CanAccessEventAsync(eventId))
@@ -59,6 +61,7 @@ public class CheckinApiController : ControllerBase
     }
 
     [HttpGet("stats")]
+    [EventScoped]
     public async Task<IActionResult> Stats([FromQuery] Guid eventId)
     {
         if (!await _eventAuth.CanAccessEventAsync(eventId))
@@ -73,6 +76,7 @@ public class CheckinApiController : ControllerBase
 
     [HttpPost("manual")]
     [ServiceFilter(typeof(IdempotencyFilter))]
+    [EventScoped(minimumRole: SKCheckin.Domain.Enums.EventRole.Staff)]
     public async Task<IActionResult> ManualCheckin([FromBody] ManualCheckinRequest request)
     {
         if (!await _eventAuth.CanAccessEventAsync(request.EventId))
@@ -86,10 +90,11 @@ public class CheckinApiController : ControllerBase
     [HttpPost("undo")]
     [Authorize(AuthenticationSchemes = AuthSchemes.CookiesAndBearer, Policy = PolicyNames.OrgMember)]
     [ServiceFilter(typeof(IdempotencyFilter))]
+    [EventScoped(minimumRole: SKCheckin.Domain.Enums.EventRole.Operator)]
     public async Task<IActionResult> UndoCheckin([FromBody] UndoCheckinRequest request)
     {
         var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString();
-        var result = await _checkinService.UndoCheckinAsync(request.GuestId, ipAddress);
+        var result = await _checkinService.UndoCheckinAsync(request.EventId, request.GuestId, ipAddress);
         if (!result.Success)
             return BadRequest(new { success = false, message = result.Message });
 
@@ -120,4 +125,4 @@ public class CheckinApiController : ControllerBase
 }
 
 public record ManualCheckinRequest(Guid EventId, Guid GuestId, Guid? GateId = null);
-public record UndoCheckinRequest(Guid GuestId);
+public record UndoCheckinRequest(Guid EventId, Guid GuestId);

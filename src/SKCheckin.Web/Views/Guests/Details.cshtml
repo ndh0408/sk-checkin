@@ -56,10 +56,6 @@
                         <dd class="font-mono text-slate-800 mt-0.5">@Model.GuestCode</dd>
                     </div>
                     <div>
-                        <dt class="text-slate-500 text-xs">Mã mời</dt>
-                        <dd class="font-mono text-slate-800 mt-0.5">@Model.InvitationCode</dd>
-                    </div>
-                    <div>
                         <dt class="text-slate-500 text-xs">Số vé</dt>
                         <dd class="text-slate-800 mt-0.5 font-semibold">@Model.SlotCount</dd>
                     </div>
@@ -118,7 +114,7 @@
                 <h2 class="text-sm font-semibold text-slate-500 uppercase tracking-wide mb-4">QR Code</h2>
                 @if (Model.HasQrCode)
                 {
-                    <img src="/api/guests/qr-image?guestId=@Model.Id" alt="QR code cho @Model.FullName"
+                    <img src="/api/guests/qr-image?eventId=@Model.EventId&guestId=@Model.Id" alt="QR code cho @Model.FullName"
                          class="mx-auto border border-slate-200 rounded-lg" style="max-width: 240px;" />
                     <p class="text-xs text-slate-400 mt-3">Quét mã QR này tại cổng để check-in.</p>
                 }
@@ -156,27 +152,44 @@
                     ManualCheckin: 'Check-in thủ công',
                     UndoCheckin: 'Hoàn tác check-in'
                 };
-                container.innerHTML = json.data.map(log => {
+                // Build the timeline via DOM, NOT innerHTML — log.detail and log.userName
+                // are server-built but interpolate guest names/group names which are
+                // attacker-controllable via Walk-in / Excel import. innerHTML interpolation
+                // here was a stored-XSS sink.
+                container.replaceChildren();
+                json.data.forEach(log => {
                     const ts = new Date(log.timestamp).toLocaleString('vi-VN');
                     const label = actionLabels[log.action] || log.action;
-                    const icon = log.action === 'Checkin' || log.action === 'ManualCheckin'
-                        ? '<div class="w-2 h-2 rounded-full bg-green-500"></div>'
-                        : log.action.startsWith('Delete') || log.action.startsWith('Cancel')
-                        ? '<div class="w-2 h-2 rounded-full bg-red-500"></div>'
-                        : '<div class="w-2 h-2 rounded-full bg-slate-400"></div>';
-                    return `<div class="flex items-start gap-3 py-2 border-b border-slate-100 last:border-0">
-                        <div class="pt-1.5">${icon}</div>
-                        <div class="flex-1 min-w-0">
-                            <div class="flex items-center gap-2 flex-wrap">
-                                <span class="font-medium text-slate-800">${label}</span>
-                                <span class="text-xs text-slate-400">${ts}</span>
-                            </div>
-                            <div class="text-xs text-slate-500 mt-0.5">
-                                ${log.userName || 'System'}${log.detail ? ' — ' + log.detail : ''}
-                            </div>
-                        </div>
-                    </div>`;
-                }).join('');
+                    const dotColor = (log.action === 'Checkin' || log.action === 'ManualCheckin')
+                        ? 'bg-green-500'
+                        : (log.action.startsWith('Delete') || log.action.startsWith('Cancel'))
+                            ? 'bg-red-500' : 'bg-slate-400';
+
+                    const row = document.createElement('div');
+                    row.className = 'flex items-start gap-3 py-2 border-b border-slate-100 last:border-0';
+                    const dotWrap = document.createElement('div');
+                    dotWrap.className = 'pt-1.5';
+                    const dot = document.createElement('div');
+                    dot.className = `w-2 h-2 rounded-full ${dotColor}`;
+                    dotWrap.appendChild(dot);
+                    const body = document.createElement('div');
+                    body.className = 'flex-1 min-w-0';
+                    const head = document.createElement('div');
+                    head.className = 'flex items-center gap-2 flex-wrap';
+                    const labelEl = document.createElement('span');
+                    labelEl.className = 'font-medium text-slate-800';
+                    labelEl.textContent = label;
+                    const tsEl = document.createElement('span');
+                    tsEl.className = 'text-xs text-slate-400';
+                    tsEl.textContent = ts;
+                    head.append(labelEl, tsEl);
+                    const detail = document.createElement('div');
+                    detail.className = 'text-xs text-slate-500 mt-0.5';
+                    detail.textContent = (log.userName || 'System') + (log.detail ? ' — ' + log.detail : '');
+                    body.append(head, detail);
+                    row.append(dotWrap, body);
+                    container.appendChild(row);
+                });
             } catch (e) {
                 container.innerHTML = '<div class="text-red-500 text-center py-6">Không tải được lịch sử.</div>';
             }

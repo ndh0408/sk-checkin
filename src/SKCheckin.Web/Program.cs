@@ -85,24 +85,48 @@ builder.Services.Configure<IpRateLimitOptions>(options =>
 {
     options.EnableEndpointRateLimiting = true;
     options.StackBlockedRequests = false;
+    // AspNetCoreRateLimit lower-cases the request key before matching, so all rule
+    // endpoints MUST be lowercase or they will silently never fire.
     options.GeneralRules = new List<RateLimitRule>
     {
-        new() { Endpoint = "POST:/Auth/Login", Period = "1m", Limit = 5 },
-        new() { Endpoint = "POST:/Auth/SetPassword", Period = "1m", Limit = 5 },
-        new() { Endpoint = "POST:/Auth/ForgotPassword", Period = "1m", Limit = 3 },
-        new() { Endpoint = "POST:/Auth/ResetPassword", Period = "1m", Limit = 5 },
-        new() { Endpoint = "POST:/api/checkin/scan", Period = "1s", Limit = 10 },
-        new() { Endpoint = "POST:/api/checkin/manual", Period = "1s", Limit = 5 },
-        new() { Endpoint = "POST:/api/checkin/undo", Period = "1m", Limit = 20 },
-        new() { Endpoint = "POST:/api/guests/import", Period = "1m", Limit = 5 },
-        new() { Endpoint = "POST:/api/guests/generate-qr", Period = "1m", Limit = 10 },
-        new() { Endpoint = "POST:/api/guests/walk-in", Period = "1m", Limit = 30 },
-        new() { Endpoint = "POST:/api/guests/bulk-delete", Period = "1m", Limit = 3 },
-        new() { Endpoint = "POST:/api/guests/bulk-cancel", Period = "1m", Limit = 3 },
-        new() { Endpoint = "POST:/api/guests/cancel", Period = "1m", Limit = 20 },
-        new() { Endpoint = "POST:/api/guests/update-seat", Period = "1s", Limit = 5 },
-        new() { Endpoint = "GET:/api/guests/not-checked-in", Period = "1m", Limit = 60 },
-        new() { Endpoint = "GET:/api/guests/by-event", Period = "1m", Limit = 120 },
+        new() { Endpoint = "post:/auth/login", Period = "1m", Limit = 5 },
+        new() { Endpoint = "post:/auth/setpassword", Period = "1m", Limit = 5 },
+        new() { Endpoint = "post:/auth/forgotpassword", Period = "1m", Limit = 3 },
+        new() { Endpoint = "post:/auth/resetpassword", Period = "1m", Limit = 5 },
+        new() { Endpoint = "post:/api/checkin/scan", Period = "1s", Limit = 10 },
+        new() { Endpoint = "post:/api/checkin/manual", Period = "1s", Limit = 5 },
+        new() { Endpoint = "post:/api/checkin/undo", Period = "1m", Limit = 20 },
+        new() { Endpoint = "post:/api/guests/import", Period = "1m", Limit = 5 },
+        new() { Endpoint = "post:/api/guests/import-preview", Period = "1m", Limit = 10 },
+        new() { Endpoint = "post:/api/guests/import-dry-run", Period = "1m", Limit = 10 },
+        new() { Endpoint = "post:/api/guests/generate-qr", Period = "1m", Limit = 10 },
+        new() { Endpoint = "post:/api/guests/walk-in", Period = "1m", Limit = 30 },
+        new() { Endpoint = "post:/api/guests/bulk-delete", Period = "1m", Limit = 3 },
+        new() { Endpoint = "post:/api/guests/bulk-cancel", Period = "1m", Limit = 3 },
+        new() { Endpoint = "post:/api/guests/bulk-update-group", Period = "1m", Limit = 5 },
+        new() { Endpoint = "post:/api/guests/cancel", Period = "1m", Limit = 20 },
+        new() { Endpoint = "post:/api/guests/update-seat", Period = "1s", Limit = 5 },
+        new() { Endpoint = "get:/api/guests/not-checked-in", Period = "1m", Limit = 60 },
+        new() { Endpoint = "get:/api/guests/by-event", Period = "1m", Limit = 120 },
+        new() { Endpoint = "get:/api/guests/qr-image", Period = "1m", Limit = 60 },
+        // Export endpoints: hard cap to defend against full-event ZIP/Excel DoS.
+        new() { Endpoint = "post:/guests/exportguests", Period = "5m", Limit = 5 },
+        new() { Endpoint = "post:/guests/downloadallqr", Period = "5m", Limit = 3 },
+        new() { Endpoint = "post:/guests/exportcheckinreport", Period = "5m", Limit = 5 },
+        // Search & audit (cookie-authed, expensive on DB).
+        new() { Endpoint = "get:/api/search", Period = "1m", Limit = 60 },
+        new() { Endpoint = "get:/api/audit", Period = "1m", Limit = 30 },
+        new() { Endpoint = "get:/api/audit/export", Period = "5m", Limit = 5 },
+        new() { Endpoint = "get:/api/audit/entity/*", Period = "1m", Limit = 60 },
+        new() { Endpoint = "get:/api/audit/my", Period = "1m", Limit = 60 },
+        new() { Endpoint = "get:/api/admin/trash", Period = "1m", Limit = 30 },
+        new() { Endpoint = "post:/api/admin/trash/restore", Period = "1m", Limit = 10 },
+        // Event metadata reads.
+        new() { Endpoint = "get:/api/events", Period = "1m", Limit = 120 },
+        new() { Endpoint = "get:/api/events/*/users", Period = "1m", Limit = 60 },
+        new() { Endpoint = "get:/api/events/*/users/available", Period = "1m", Limit = 60 },
+        new() { Endpoint = "post:/api/events/*/users", Period = "1m", Limit = 30 },
+        new() { Endpoint = "delete:/api/events/*/users/*", Period = "1m", Limit = 30 },
         new() { Endpoint = "*", Period = "1m", Limit = 300 }
     };
 });
@@ -133,26 +157,60 @@ builder.Services.AddAuthentication(options =>
     options.SlidingExpiration = true;
     options.Events.OnValidatePrincipal = async context =>
     {
-        // Absolute session timeout: 8 hours regardless of activity
+        // Absolute session timeout: 8 hours for non-persistent cookies, 30 days for
+        // remember-me. Tying it to the persistence flag avoids the prior contradiction
+        // where remember-me cookies persisted on disk for 30 days but principal got
+        // rejected at hour 8 anyway.
         var issuedUtc = context.Properties.IssuedUtc;
-        if (issuedUtc.HasValue && DateTimeOffset.UtcNow - issuedUtc.Value > TimeSpan.FromHours(8))
+        var maxAge = (context.Properties.IsPersistent ? TimeSpan.FromDays(30) : TimeSpan.FromHours(8));
+        if (issuedUtc.HasValue && DateTimeOffset.UtcNow - issuedUtc.Value > maxAge)
         {
             context.RejectPrincipal();
             return;
         }
 
-        // Check if user is still active (handles deactivation mid-session)
         var userIdClaim = context.Principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-        if (Guid.TryParse(userIdClaim, out var userId))
+        if (!Guid.TryParse(userIdClaim, out var userId))
+        {
+            context.RejectPrincipal();
+            return;
+        }
+
+        // Pull only the columns we need to validate the session — avoids hot-path PII
+        // reads. Project + AsNoTracking keeps the auth check fast under load.
+        try
         {
             var db = context.HttpContext.RequestServices.GetRequiredService<SKCheckin.Infrastructure.Data.AppDbContext>();
-            var user = await db.Users.FindAsync(userId);
-            if (user == null || !user.IsActive || user.IsDeleted)
+            var snapshot = await db.Users.AsNoTracking()
+                .Where(u => u.Id == userId)
+                .Select(u => new { u.IsActive, u.IsDeleted, u.SecurityStamp })
+                .FirstOrDefaultAsync();
+            if (snapshot == null || !snapshot.IsActive || snapshot.IsDeleted)
+            {
+                context.RejectPrincipal();
+                await Microsoft.AspNetCore.Authentication.AuthenticationHttpContextExtensions
+                    .SignOutAsync(context.HttpContext, Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationDefaults.AuthenticationScheme);
+                return;
+            }
+            // SecurityStamp claim issued at login must still match the DB row. Logout,
+            // ChangePassword, and ResetPassword all rotate the DB stamp, so any cookie
+            // issued before that moment fails this check on its next request.
+            var stampClaim = context.Principal?.FindFirst("sks")?.Value;
+            if (!string.IsNullOrEmpty(snapshot.SecurityStamp) &&
+                !string.Equals(stampClaim, snapshot.SecurityStamp, StringComparison.Ordinal))
             {
                 context.RejectPrincipal();
                 await Microsoft.AspNetCore.Authentication.AuthenticationHttpContextExtensions
                     .SignOutAsync(context.HttpContext, Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationDefaults.AuthenticationScheme);
             }
+        }
+        catch (Exception ex)
+        {
+            // Fail-closed on DB errors. Earlier the catch path didn't exist and an
+            // exception was swallowed by the cookie handler, leaving stale-deactivated
+            // users in. Reject the principal so the request goes through unauthenticated.
+            Log.Error(ex, "Cookie OnValidatePrincipal: DB validation failed; rejecting principal.");
+            context.RejectPrincipal();
         }
     };
     options.Cookie.HttpOnly = true;
@@ -217,7 +275,14 @@ builder.Services.AddSwaggerGen(c =>
     c.SwaggerDoc("v1", new Microsoft.OpenApi.Models.OpenApiInfo { Title = "SKCheckin API", Version = "v1" });
 });
 
-builder.Services.AddControllersWithViews()
+builder.Services.AddControllersWithViews(options =>
+    {
+        // Auto-validate antiforgery on all unsafe HTTP methods. JS already attaches
+        // the RequestVerificationToken header; before this, no [ApiController]
+        // endpoint actually validated it (CSRF protection rested on SameSite alone).
+        // [IgnoreAntiforgeryToken] can be applied per-action for Bearer-only paths.
+        options.Filters.Add(new Microsoft.AspNetCore.Mvc.AutoValidateAntiforgeryTokenAttribute());
+    })
     .AddJsonOptions(options =>
     {
         options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
@@ -239,13 +304,40 @@ builder.Services.AddAntiforgery(options =>
     options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
     options.Cookie.HttpOnly = true;
     options.Cookie.SameSite = SameSiteMode.Strict;
+    // __Host- prefix prevents subdomain cookie fixation (matches __Host-SKAuth pattern).
+    // Dev runs over HTTP and __Host- requires Secure, so plain name only there.
+    options.Cookie.Name = builder.Environment.IsDevelopment() ? "X-CSRF" : "__Host-X-CSRF";
+    options.Cookie.Path = "/";
 });
 
-// Data Protection — persist keys so cookies survive app restarts
+// Data Protection — persist keys so cookies survive app restarts.
+// CRITICAL: encrypt keys at rest. Without ProtectKeysWith*, anyone with disk read
+// (DBA, backup operator, leaked dev clone) forges __Host-SKAuth + antiforgery cookies.
 var dpKeysPath = builder.Configuration["DataProtection:KeysPath"] ?? "data-protection-keys";
-builder.Services.AddDataProtection()
+var dpBuilder = builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(dpKeysPath))
     .SetApplicationName("SKCheckin");
+if (OperatingSystem.IsWindows())
+{
+    dpBuilder.ProtectKeysWithDpapi(protectToLocalMachine: true);
+}
+else
+{
+    // On non-Windows, require an explicit certificate path. Refuse to fall back to
+    // unencrypted-on-disk keys silently in any environment.
+    var dpCertPath = builder.Configuration["DataProtection:CertificatePath"];
+    var dpCertPassword = builder.Configuration["DataProtection:CertificatePassword"];
+    if (!string.IsNullOrWhiteSpace(dpCertPath) && File.Exists(dpCertPath))
+    {
+        dpBuilder.ProtectKeysWithCertificate(new System.Security.Cryptography.X509Certificates.X509Certificate2(dpCertPath, dpCertPassword));
+    }
+    else if (!builder.Environment.IsDevelopment())
+    {
+        throw new InvalidOperationException(
+            "DataProtection: ProtectKeysWith* is mandatory in non-Development. " +
+            "Set DataProtection:CertificatePath (PFX) or run on Windows for DPAPI.");
+    }
+}
 builder.Services.AddScoped<SKCheckin.Web.Filters.EventAccessFilter>();
 builder.Services.AddScoped<SKCheckin.Web.Filters.IdempotencyFilter>();
 builder.Services.AddScoped<SKCheckin.Application.Contracts.Services.IRealtimeNotificationService, SKCheckin.Web.Services.SignalRNotificationService>();
@@ -288,12 +380,11 @@ builder.WebHost.ConfigureKestrel(options =>
 
 var app = builder.Build();
 
-// Validate JWT configuration on startup
+// Validate JWT configuration on startup. Run in ALL environments — the previous
+// dev-only bypass let a committed weak dev key (≥32 chars but well-known) be used in
+// staging environments that ran with ASPNETCORE_ENVIRONMENT=Development.
 var jwtSettingsValidation = app.Services.GetRequiredService<IOptions<JwtSettings>>().Value;
-if (!app.Environment.IsDevelopment())
-{
-    jwtSettingsValidation.Validate();
-}
+jwtSettingsValidation.Validate();
 
 // Validate connection string
 var connStr = app.Configuration.GetConnectionString("DefaultConnection");
@@ -350,17 +441,25 @@ app.Use(async (ctx, next) =>
 // Global exception handler
 app.UseMiddleware<GlobalExceptionMiddleware>();
 
-// ForwardedHeaders — MUST be before UseHttpsRedirection for Cloudflare Tunnel
-app.UseForwardedHeaders(new ForwardedHeadersOptions
+// ForwardedHeaders — MUST be before UseHttpsRedirection for Cloudflare Tunnel.
+// Trust ONLY the local Cloudflare Tunnel terminator (127.0.0.1) by default. Wider
+// CIDRs (10/8, 172.16/12) would let any co-resident container spoof X-Forwarded-For
+// and bypass IP-based rate limiting. Override via ForwardedHeaders:KnownProxies
+// in appsettings if running behind an internal LB (cf docs).
+var forwardedOpts = new ForwardedHeadersOptions
 {
     ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
-    KnownNetworks = {
-        new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse("127.0.0.1"), 8),
-        new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse("::1"), 128),
-        new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse("172.16.0.0"), 12), // Docker bridge networks
-        new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse("10.0.0.0"), 8)     // Docker overlay networks
+    KnownNetworks =
+    {
+        new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse("127.0.0.0"), 8),
+        new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse("::1"), 128)
     }
-});
+};
+foreach (var p in builder.Configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? Array.Empty<string>())
+{
+    if (IPAddress.TryParse(p, out var ip)) forwardedOpts.KnownProxies.Add(ip);
+}
+app.UseForwardedHeaders(forwardedOpts);
 
 if (app.Environment.IsDevelopment())
 {
@@ -397,13 +496,18 @@ app.Use(async (context, next) =>
     context.Response.Headers.Append("Referrer-Policy", "strict-origin-when-cross-origin");
     context.Response.Headers.Append("Permissions-Policy", "camera=(self), microphone=(), geolocation=(), payment=()");
     context.Response.Headers.Append("Cross-Origin-Opener-Policy", "same-origin");
+    // Drop unpkg.com (was used by _ScannerLayout, now self-hosted via cdn.jsdelivr.net only).
+    // connect-src reads the production WebSocket origin from config so staging works.
+    var wsOrigin = builder.Configuration["DataProtection:WebSocketOrigin"]
+        ?? builder.Configuration["WebSocketOrigin"]
+        ?? "wss://checkin.gianguyen.cloud";
     context.Response.Headers.Append("Content-Security-Policy",
-        $"default-src 'self'; script-src 'self' 'nonce-{nonce}' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; " +
+        $"default-src 'self'; script-src 'self' 'nonce-{nonce}' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; " +
         $"style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; " +
         "font-src 'self' https://fonts.gstatic.com; " +
         "img-src 'self' data: blob:; " +
         "frame-src https://www.photopea.com; " +
-        $"connect-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com wss://checkin.gianguyen.cloud{(app.Environment.IsDevelopment() ? " wss://localhost:*" : "")}; " +
+        $"connect-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com {wsOrigin}{(app.Environment.IsDevelopment() ? " wss://localhost:*" : "")}; " +
         "form-action 'self'; " +
         "frame-ancestors 'self'; " +
         "base-uri 'self';");
@@ -418,9 +522,9 @@ app.Use(async (context, next) =>
     await next();
 });
 
-app.UseIpRateLimiting();
-
-// Serve static files but exclude uploads directory from direct access
+// Static files BEFORE rate limit so /lib/* assets (CSS, JS, images) are served
+// without consuming an IP rate-limit slot. UseRouting MUST come before
+// UseIpRateLimiting so per-endpoint rules can resolve the route template.
 app.UseStaticFiles(new StaticFileOptions
 {
     OnPrepareResponse = ctx =>
@@ -444,6 +548,12 @@ app.UseStaticFiles(new StaticFileOptions
     }
 });
 app.UseRouting();
+
+// Endpoint-specific rate limiting requires UseRouting first so the rule matcher
+// has the resolved route template. Previously placed before UseRouting → only the
+// wildcard 300/min rule matched, defeating the per-endpoint quotas.
+app.UseIpRateLimiting();
+
 // Prometheus metrics — collects http_request_duration, in_flight_requests, received/sent bytes.
 // Must sit between UseRouting and UseEndpoints so it sees the route template label.
 app.UseHttpMetrics();

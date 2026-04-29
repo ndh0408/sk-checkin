@@ -90,6 +90,16 @@ public class UserService : IUserService
         };
 
         await _uow.Users.AddAsync(user);
+        await _uow.AuditLogs.LogAsync(new AuditLog
+        {
+            UserId = _currentUser.UserId,
+            UserName = _currentUser.UserName,
+            Action = "InviteUser",
+            EntityType = "User",
+            EntityId = user.Id.ToString(),
+            Detail = $"Mời \"{request.FullName}\" ({normalizedEmail}) với vai trò {request.Role}",
+            IpAddress = _currentUser.IpAddress
+        });
         await _uow.SaveChangesAsync();
 
         _logger.LogInformation("User invitation created for {Email} with role {Role}", normalizedEmail, request.Role);
@@ -176,6 +186,9 @@ public class UserService : IUserService
         if (emailTaken)
             return Result.Fail(EmailExists);
 
+        var oldRole = user.Role;
+        var oldActive = user.IsActive;
+
         user.Email = normalizedEmail;
         user.Username = normalizedEmail;
         user.FullName = request.FullName;
@@ -183,6 +196,23 @@ public class UserService : IUserService
         user.IsActive = request.IsActive;
 
         await _uow.Users.UpdateAsync(user);
+        // Audit role / activation changes — without this the system has no record of
+        // who changed someone's permissions or deactivated them.
+        if (oldRole != user.Role || oldActive != user.IsActive)
+        {
+            await _uow.AuditLogs.LogAsync(new AuditLog
+            {
+                UserId = _currentUser.UserId,
+                UserName = _currentUser.UserName,
+                Action = "UpdateUser",
+                EntityType = "User",
+                EntityId = user.Id.ToString(),
+                OldValues = $"Role={oldRole}, IsActive={oldActive}",
+                NewValues = $"Role={user.Role}, IsActive={user.IsActive}",
+                Detail = $"Cập nhật \"{user.FullName}\" ({user.Email})",
+                IpAddress = _currentUser.IpAddress
+            });
+        }
         await _uow.SaveChangesAsync();
         return Result.Ok("Cập nhật người dùng thành công.");
     }
@@ -204,6 +234,16 @@ public class UserService : IUserService
         }
 
         await _uow.Users.SoftDeleteAsync(id);
+        await _uow.AuditLogs.LogAsync(new AuditLog
+        {
+            UserId = _currentUser.UserId,
+            UserName = _currentUser.UserName,
+            Action = "DeleteUser",
+            EntityType = "User",
+            EntityId = user.Id.ToString(),
+            Detail = $"Xóa người dùng \"{user.FullName}\" ({user.Email})",
+            IpAddress = _currentUser.IpAddress
+        });
         await _uow.SaveChangesAsync();
         return Result.Ok("Xóa người dùng thành công.");
     }

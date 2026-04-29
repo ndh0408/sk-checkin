@@ -14,7 +14,6 @@ public record GuestListItem(
     string? GuestGroup,
     int SlotCount,
     string? SeatNumber,
-    string InvitationCode,
     SKCheckin.Domain.Enums.CheckinStatus CheckinStatus,
     DateTime? CheckinTime,
     string? CheckinGate,
