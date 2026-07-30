@@ -55,3 +55,16 @@ scripts/*-wrapper.cmd
 # OS
 .DS_Store
 Thumbs.db
+
+# --- added during repo hygiene pass ---
+# never commit build output, deps, agent configs or crypto material
+node_modules/
+**/node_modules/
+data-protection-keys/
+**/data-protection-keys/
+releases/
+.claude/
+.docker-tmp/
+*.pfx
+*.p12
+appsettings.*.local.json
